@@ -31,6 +31,7 @@ import {
   clearAllState,
   STORAGE_KEYS,
 } from "./utils/storage";
+import api, { getToken } from "./services/api";
 
 export default function App() {
   const [activePage, setActivePage] = useState("dashboard");
@@ -48,7 +49,7 @@ export default function App() {
     })
   );
 
-  // Persistent States with localStorage
+  // Persistent States
   const [avatar, setAvatar] = useState(() =>
     loadState(STORAGE_KEYS.AVATAR, DEFAULT_AVATAR)
   );
@@ -70,12 +71,11 @@ export default function App() {
 
   const [toast, setToast] = useState({ show: false, message: "" });
 
-  // Sync to LocalStorage
+  // Sync to LocalStorage as cache/fallback
   useEffect(() => {
     saveState("skillverse_auth_user", authUser);
   }, [authUser]);
 
-  // Sync to LocalStorage
   useEffect(() => {
     saveState(STORAGE_KEYS.AVATAR, avatar);
   }, [avatar]);
@@ -105,21 +105,73 @@ export default function App() {
     setTimeout(() => setToast({ show: false, message: "" }), 2800);
   }, []);
 
+  // Fetch verified data from backend when user logs in or mounts with valid token
+  useEffect(() => {
+    const fetchBackendData = async () => {
+      const token = getToken();
+      if (!token && !authUser?.isAuthenticated) return;
+
+      try {
+        const [profileRes, skillsRes, projectsRes, certsRes, settingsRes] =
+          await Promise.allSettled([
+            api.profile.get(),
+            api.skills.getAll(),
+            api.projects.getAll(),
+            api.certificates.getAll(),
+            api.settings.get(),
+          ]);
+
+        if (profileRes.status === "fulfilled" && profileRes.value?.profile) {
+          setProfile(profileRes.value.profile);
+          if (profileRes.value.avatar) setAvatar(profileRes.value.avatar);
+        }
+        if (skillsRes.status === "fulfilled" && skillsRes.value?.skills) {
+          setSkills(skillsRes.value.skills);
+        }
+        if (projectsRes.status === "fulfilled" && projectsRes.value?.projects) {
+          setProjects(projectsRes.value.projects);
+        }
+        if (certsRes.status === "fulfilled" && certsRes.value?.certificates) {
+          setCertificates(certsRes.value.certificates);
+        }
+        if (settingsRes.status === "fulfilled" && settingsRes.value?.settings) {
+          setSettings(settingsRes.value.settings);
+        }
+      } catch (err) {
+        console.warn("Backend sync notification:", err.message);
+      }
+    };
+
+    if (authUser?.isAuthenticated) {
+      fetchBackendData();
+    }
+  }, [authUser?.isAuthenticated]);
+
   const handleLogin = (userData) => {
     const isGoogle = userData.type === "google";
+    const isGithub = userData.type === "github";
     const isOtp = userData.type === "email_otp";
-    const isSignup = userData.type === "credentials_signup" || isGoogle || isOtp;
+    const isSignup = userData.type === "credentials_signup" || isGoogle || isGithub || isOtp;
 
     const user = {
       isAuthenticated: true,
+      id: userData.id,
       username: userData.username || (userData.email ? userData.email.split("@")[0] : "student"),
       name: userData.name || "Student Developer",
       email: userData.email || "student@university.edu",
-      provider: userData.provider || (isGoogle ? "Google Identity Services" : "SkillVerse Credentials"),
+      provider:
+        userData.provider ||
+        (isGoogle
+          ? "Google Identity Services"
+          : isGithub
+          ? "GitHub"
+          : "SkillVerse Credentials"),
     };
     setAuthUser(user);
 
-    if (isGoogle) {
+    if (userData.avatar) {
+      setAvatar(userData.avatar);
+    } else if (isGoogle) {
       const initial = (userData.name || "G").charAt(0).toUpperCase();
       const googleAvatar =
         "data:image/svg+xml;utf8," +
@@ -129,39 +181,49 @@ export default function App() {
           <text x='50%' y='56%' dominant-baseline='middle' text-anchor='middle' fill='#FFFFFF' font-size='42' font-family='Inter, sans-serif' font-weight='700'>${initial}</text>
         </svg>`);
       setAvatar(googleAvatar);
+    } else if (isGithub) {
+      setAvatar(
+        `https://api.dicebear.com/7.x/identicon/svg?seed=${encodeURIComponent(
+          userData.username || "github"
+        )}`
+      );
     } else {
       setAvatar(DEFAULT_AVATAR);
     }
 
-    if (isSignup) {
-      // 100% clean slate for newly registered student
+    if (userData.profile) {
+      setProfile(userData.profile);
+    } else if (isSignup) {
       setSkills([]);
       setProjects([]);
       setCertificates([]);
       setProfile({
         ...INITIAL_PROFILE,
         name: userData.name || "Student Developer",
-        email: userData.email || (isGoogle ? "student@gmail.com" : "student@university.edu"),
+        email:
+          userData.email ||
+          (isGoogle ? "student@gmail.com" : "student@university.edu"),
         college: userData.college || "",
         degree: userData.degree || "",
+        githubUsername:
+          userData.githubUsername ||
+          (isGithub ? userData.username : ""),
+        bio: userData.bio || INITIAL_PROFILE.bio,
       });
-      showToast(`Welcome to SkillVerse, ${userData.name || "Student"}! Fresh student portfolio ready. 🚀`);
+      showToast(
+        `Welcome to SkillVerse, ${userData.name || userData.username || "Developer"}! ${
+          isGithub ? "GitHub portfolio linked." : "Fresh portfolio ready."
+        } 🚀`
+      );
     } else {
-      if (userData.name) {
-        setProfile((prev) => ({
-          ...prev,
-          name: userData.name || prev.name || "Student Developer",
-          email: userData.email || prev.email || "student@university.edu",
-          college: userData.college || prev.college || "",
-          degree: userData.degree || prev.degree || "",
-          githubUsername: userData.githubUsername || prev.githubUsername,
-        }));
-      }
-      showToast(`Welcome back, ${userData.name || "Student"}! Signed in successfully. 🎉`);
+      showToast(
+        `Welcome back, ${userData.name || "Student"}! Signed in successfully. 🎉`
+      );
     }
   };
 
   const handleLogout = () => {
+    api.auth.logout();
     setAuthUser({ isAuthenticated: false });
     setPublicView("landing");
     showToast("Signed out. You can sign back in anytime.");
@@ -172,45 +234,132 @@ export default function App() {
     setPublicView("login");
   };
 
-  const handleAddSkill = (skill) => {
-    setSkills((prev) => [skill, ...prev]);
+  const handleAddSkill = async (skill) => {
+    const tempId = skill.id || "sk_" + Date.now();
+    const newSkill = { ...skill, id: tempId };
+    setSkills((prev) => [newSkill, ...prev]);
     showToast(`Skill "${skill.name}" added successfully.`);
+
+    try {
+      const res = await api.skills.create(skill);
+      if (res.skill) {
+        setSkills((prev) => prev.map((s) => (s.id === tempId ? res.skill : s)));
+      }
+    } catch (err) {
+      console.warn("Backend skill sync:", err.message);
+    }
   };
 
-  const handleDeleteSkill = (skillId) => {
+  const handleDeleteSkill = async (skillId) => {
     setSkills((prev) => prev.filter((s) => s.id !== skillId));
     showToast("Skill removed.");
+
+    try {
+      await api.skills.delete(skillId);
+    } catch (err) {
+      console.warn("Backend skill delete sync:", err.message);
+    }
   };
 
-  const handleVerifySkill = (skillId) => {
+  const handleVerifySkill = async (skillId) => {
     setSkills((prev) =>
       prev.map((s) => (s.id === skillId ? { ...s, verified: true } : s))
     );
     showToast("Proficiency assessment passed! Verified badge awarded. 🎉");
+
+    try {
+      await api.skills.update(skillId, { verified: true });
+    } catch (err) {
+      console.warn("Backend skill verify sync:", err.message);
+    }
   };
 
-  const handleAddProject = (project) => {
-    setProjects((prev) => [project, ...prev]);
+  const handleAddProject = async (project) => {
+    const tempId = project.id || "pj_" + Date.now();
+    const newProj = { ...project, id: tempId };
+    setProjects((prev) => [newProj, ...prev]);
     showToast(`Project "${project.title}" published to showcase.`);
+
+    try {
+      const res = await api.projects.create(project);
+      if (res.project) {
+        setProjects((prev) => prev.map((p) => (p.id === tempId ? res.project : p)));
+      }
+    } catch (err) {
+      console.warn("Backend project sync:", err.message);
+    }
   };
 
-  const handleAddCertificate = (cert) => {
-    setCertificates((prev) => [cert, ...prev]);
+  const handleDeleteProject = async (projectId) => {
+    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    showToast("Project removed.");
+
+    try {
+      await api.projects.delete(projectId);
+    } catch (err) {
+      console.warn("Backend project delete sync:", err.message);
+    }
+  };
+
+  const handleAddCertificate = async (cert) => {
+    const tempId = cert.id || "cert_" + Date.now();
+    const newCert = { ...cert, id: tempId };
+    setCertificates((prev) => [newCert, ...prev]);
     showToast("Certificate added to verified ledger.");
+
+    try {
+      const res = await api.certificates.create(cert);
+      if (res.certificate) {
+        setCertificates((prev) => prev.map((c) => (c.id === tempId ? res.certificate : c)));
+      }
+    } catch (err) {
+      console.warn("Backend certificate sync:", err.message);
+    }
   };
 
-  const handleDeleteCertificate = (certId) => {
+  const handleDeleteCertificate = async (certId) => {
     setCertificates((prev) => prev.filter((c) => c.id !== certId));
     showToast("Certificate deleted.");
+
+    try {
+      await api.certificates.delete(certId);
+    } catch (err) {
+      console.warn("Backend certificate delete sync:", err.message);
+    }
   };
 
-  const handleUpdateSettings = (newSettings) => {
+  const handleUpdateProfile = async (newProfile) => {
+    setProfile(newProfile);
+    try {
+      await api.profile.update(newProfile);
+    } catch (err) {
+      console.warn("Backend profile sync:", err.message);
+    }
+  };
+
+  const handleUpdateAvatar = async (newAvatar) => {
+    setAvatar(newAvatar);
+    try {
+      await api.profile.updateAvatar(newAvatar);
+    } catch (err) {
+      console.warn("Backend avatar sync:", err.message);
+    }
+  };
+
+  const handleUpdateSettings = async (newSettings) => {
     setSettings(newSettings);
     showToast("Settings updated.");
+
+    try {
+      await api.settings.update(newSettings);
+    } catch (err) {
+      console.warn("Backend settings sync:", err.message);
+    }
   };
 
   const handleResetData = () => {
     clearAllState();
+    api.auth.logout();
     setAvatar(DEFAULT_AVATAR);
     setProfile(INITIAL_PROFILE);
     setSkills(INITIAL_SKILLS);
@@ -224,7 +373,7 @@ export default function App() {
     document.title = "SkillVerse · Verified Student Identity & Growth Platform";
   }, []);
 
-  // If user is not authenticated, show Landing Page or Login Page
+  // If user is not authenticated, show continuous Landing Page with full-screen Login section
   if (!authUser?.isAuthenticated) {
     return (
       <div
@@ -243,9 +392,9 @@ export default function App() {
       page = (
         <ProfilePage
           profile={profile}
-          setProfile={setProfile}
+          setProfile={handleUpdateProfile}
           avatar={avatar}
-          setAvatar={setAvatar}
+          setAvatar={handleUpdateAvatar}
           showToast={showToast}
         />
       );
@@ -278,7 +427,7 @@ export default function App() {
       page = (
         <CareerGoalPage
           profile={profile}
-          setProfile={setProfile}
+          setProfile={handleUpdateProfile}
           showToast={showToast}
         />
       );
@@ -327,7 +476,7 @@ export default function App() {
           projects={projects}
           certificates={certificates}
           profile={profile}
-          setProfile={setProfile}
+          setProfile={handleUpdateProfile}
           showToast={showToast}
           onAddSkill={handleAddSkill}
           onAddProject={handleAddProject}

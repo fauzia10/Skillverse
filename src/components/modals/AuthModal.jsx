@@ -14,6 +14,7 @@ import {
 import { GoogleIcon, GithubIcon } from "../common/PlatformIcons";
 import { SkillVerseLogo } from "../common/Logo";
 import { GoogleAuthModal } from "../auth/GoogleAuthModal";
+import { GithubAuthModal } from "../auth/GithubAuthModal";
 
 export function AuthModal({
   isOpen,
@@ -25,6 +26,7 @@ export function AuthModal({
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [googleModalOpen, setGoogleModalOpen] = useState(false);
+  const [githubModalOpen, setGithubModalOpen] = useState(false);
 
   // Form State
   const [usernameOrEmail, setUsernameOrEmail] = useState("");
@@ -90,24 +92,10 @@ export function AuthModal({
       setGoogleModalOpen(true);
       return;
     }
-
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      if (provider === "github") {
-        onLogin({
-          type: "github",
-          name: "GitHub Developer",
-          email: "developer@github.com",
-          username: "github_developer",
-          githubUsername: "github_developer",
-          provider: "GitHub",
-          college: "",
-          degree: "",
-        });
-      }
-      onClose();
-    }, 350);
+    if (provider === "github") {
+      setGithubModalOpen(true);
+      return;
+    }
   };
 
   return (
@@ -357,11 +345,34 @@ export function AuthModal({
             name: googleUser.name,
             email: googleUser.email,
             username: googleUser.username,
+            avatar: googleUser.avatar,
             provider: "Google Identity Services",
             college: "",
             degree: "",
           });
           setGoogleModalOpen(false);
+          onClose();
+        }}
+      />
+
+      {/* GitHub Authentication Modal */}
+      <GithubAuthModal
+        isOpen={githubModalOpen}
+        onClose={() => setGithubModalOpen(false)}
+        onSelectAccount={(githubUser) => {
+          onLogin({
+            type: "github",
+            name: githubUser.name,
+            email: githubUser.email,
+            username: githubUser.username,
+            githubUsername: githubUser.githubUsername,
+            avatar: githubUser.avatar,
+            bio: githubUser.bio,
+            provider: "GitHub",
+            college: "",
+            degree: "",
+          });
+          setGithubModalOpen(false);
           onClose();
         }}
       />

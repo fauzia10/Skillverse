@@ -21,9 +21,11 @@ import {
 import { GoogleIcon, GithubIcon } from "../components/common/PlatformIcons";
 import { SkillVerseLogo } from "../components/common/Logo";
 import { GoogleAuthModal } from "../components/auth/GoogleAuthModal";
+import { GithubAuthModal } from "../components/auth/GithubAuthModal";
 import { OtpVerificationModal } from "../components/auth/OtpVerificationModal";
+import api from "../services/api";
 
-export function LandingPage({ onLogin }) {
+export function LandingPage({ onLogin, onOpenAuth }) {
   // Auth Form State
   const [mode, setMode] = useState("login"); // "login" | "signup"
   const [authMethod, setAuthMethod] = useState("password"); // "password" | "otp"
@@ -40,9 +42,14 @@ export function LandingPage({ onLogin }) {
 
   // Modals
   const [googleModalOpen, setGoogleModalOpen] = useState(false);
+  const [githubModalOpen, setGithubModalOpen] = useState(false);
   const [otpModalOpen, setOtpModalOpen] = useState(false);
 
   const scrollToAuth = (targetMode = "login") => {
+    if (onOpenAuth) {
+      onOpenAuth(targetMode);
+      return;
+    }
     setMode(targetMode);
     setError("");
     const element = document.getElementById("auth-section");
@@ -61,12 +68,11 @@ export function LandingPage({ onLogin }) {
       setError("Please enter your Gmail or academic email to receive the code.");
       return;
     }
-    const email = usernameOrEmail.includes("@") ? usernameOrEmail : `${usernameOrEmail}@gmail.com`;
     setError("");
     setOtpModalOpen(true);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
@@ -89,66 +95,164 @@ export function LandingPage({ onLogin }) {
     }
 
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      if (onLogin) {
-        onLogin({
-          type: mode === "signup" ? "credentials_signup" : "credentials_login",
-          username: usernameOrEmail.includes("@")
-            ? usernameOrEmail.split("@")[0]
-            : usernameOrEmail,
-          email: usernameOrEmail.includes("@")
-            ? usernameOrEmail
-            : `${usernameOrEmail}@university.edu`,
-          name:
-            fullName ||
-            (usernameOrEmail.includes("@")
-              ? usernameOrEmail.split("@")[0]
-              : usernameOrEmail) ||
-            "Student Developer",
-          college: college || "",
-          degree: degree || "",
+    try {
+      if (mode === "signup") {
+        const res = await api.auth.register({
+          name: fullName.trim(),
+          email: usernameOrEmail.includes("@") ? usernameOrEmail.trim() : `${usernameOrEmail.trim()}@university.edu`,
+          username: usernameOrEmail.includes("@") ? usernameOrEmail.split("@")[0] : usernameOrEmail.trim(),
+          password,
+          college: college.trim(),
+          degree: degree.trim(),
         });
+
+        setLoading(false);
+        if (onLogin) {
+          onLogin({
+            type: "credentials_signup",
+            id: res.user?.id,
+            username: res.user?.username || usernameOrEmail,
+            email: res.user?.email || usernameOrEmail,
+            name: res.user?.name || fullName,
+            college: college || "",
+            degree: degree || "",
+            token: res.token,
+            profile: res.profile,
+          });
+        }
+      } else {
+        const res = await api.auth.login({
+          usernameOrEmail: usernameOrEmail.trim(),
+          password,
+        });
+
+        setLoading(false);
+        if (onLogin) {
+          onLogin({
+            type: "credentials_login",
+            id: res.user?.id,
+            username: res.user?.username,
+            email: res.user?.email,
+            name: res.user?.name,
+            college: res.user?.college || "",
+            degree: res.user?.degree || "",
+            token: res.token,
+            profile: res.profile,
+            avatar: res.avatar,
+          });
+        }
       }
-    }, 400);
+    } catch (err) {
+      setLoading(false);
+      if (err.isOffline) {
+        console.warn("Backend offline, continuing in local mode:", err.message);
+        if (onLogin) {
+          onLogin({
+            type: mode === "signup" ? "credentials_signup" : "credentials_login",
+            username: usernameOrEmail.includes("@") ? usernameOrEmail.split("@")[0] : usernameOrEmail,
+            email: usernameOrEmail.includes("@") ? usernameOrEmail : `${usernameOrEmail}@university.edu`,
+            name: fullName || (usernameOrEmail.includes("@") ? usernameOrEmail.split("@")[0] : usernameOrEmail) || "Student Developer",
+            college: college || "",
+            degree: degree || "",
+          });
+        }
+      } else {
+        setError(err.message || "Authentication failed. Please check your credentials.");
+      }
+    }
   };
 
-  const handleOAuthLogin = (provider) => {
+  const handleOAuthLogin = async (provider) => {
     if (provider === "google") {
       setGoogleModalOpen(true);
       return;
     }
 
-    // GitHub OAuth simulation
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    if (provider === "github") {
+      setGithubModalOpen(true);
+      return;
+    }
+  };
+
+  const handleSelectGithubAccount = async (githubUser) => {
+    try {
+      const res = await api.auth.oauth({
+        email: githubUser.email,
+        name: githubUser.name,
+        username: githubUser.username,
+        githubUsername: githubUser.githubUsername,
+        avatar: githubUser.avatar,
+        bio: githubUser.bio,
+        provider: "GitHub",
+      });
+
       if (onLogin) {
         onLogin({
           type: "github",
-          name: "GitHub Developer",
-          email: "developer@github.com",
-          username: "github_developer",
-          githubUsername: "github_developer",
+          id: res.user?.id,
+          name: res.user?.name || githubUser.name,
+          email: res.user?.email || githubUser.email,
+          username: res.user?.username || githubUser.username,
+          githubUsername: githubUser.githubUsername || githubUser.username,
+          provider: "GitHub",
+          token: res.token,
+          profile: res.profile,
+          avatar: res.avatar || githubUser.avatar,
+        });
+      }
+    } catch (err) {
+      if (onLogin) {
+        onLogin({
+          type: "github",
+          name: githubUser.name,
+          email: githubUser.email,
+          username: githubUser.username,
+          githubUsername: githubUser.githubUsername,
+          avatar: githubUser.avatar,
+          bio: githubUser.bio,
           provider: "GitHub",
           college: "",
           degree: "",
         });
       }
-    }, 350);
+    }
   };
 
-  const handleSelectGoogleAccount = (googleUser) => {
-    if (onLogin) {
-      onLogin({
-        type: "google",
-        name: googleUser.name,
+  const handleSelectGoogleAccount = async (googleUser) => {
+    try {
+      const res = await api.auth.oauth({
         email: googleUser.email,
+        name: googleUser.name,
         username: googleUser.username,
+        avatar: googleUser.avatar,
         provider: "Google Identity Services",
-        college: "",
-        degree: "",
       });
+      if (onLogin) {
+        onLogin({
+          type: "google",
+          id: res.user?.id,
+          name: res.user?.name || googleUser.name,
+          email: res.user?.email || googleUser.email,
+          username: googleUser.username,
+          provider: "Google Identity Services",
+          token: res.token,
+          profile: res.profile,
+          avatar: res.avatar || googleUser.avatar,
+        });
+      }
+    } catch (err) {
+      if (onLogin) {
+        onLogin({
+          type: "google",
+          name: googleUser.name,
+          email: googleUser.email,
+          username: googleUser.username,
+          avatar: googleUser.avatar,
+          provider: "Google Identity Services",
+          college: "",
+          degree: "",
+        });
+      }
     }
   };
 
@@ -415,375 +519,231 @@ export function LandingPage({ onLogin }) {
         </div>
       </section>
 
-      {/* CONTINUOUS SMOOTH SLIDE-IN LOGIN & REGISTER SECTION */}
+      {/* FULL-SCREEN SLIDE-IN LOGIN & REGISTER SECTION */}
       <section
         id="auth-section"
-        className="relative min-h-screen py-24 sm:py-28 px-4 sm:px-6 border-t border-[#1A202C] bg-gradient-to-b from-[#0A0D14] via-[#0E1320] to-[#0A0D14] flex flex-col justify-center items-center"
+        className="relative min-h-screen py-16 sm:py-24 px-4 sm:px-6 border-t border-[#1A202C] bg-gradient-to-b from-[#0A0D14] via-[#0E1320] to-[#0A0D14] flex flex-col justify-center items-center"
       >
         {/* Ambient Glows */}
-        <div className="absolute top-1/4 left-1/4 w-[400px] h-[400px] bg-[#00C0F3]/10 rounded-full blur-[140px] pointer-events-none" />
-        <div className="absolute bottom-1/4 right-1/4 w-[400px] h-[400px] bg-[#10B981]/10 rounded-full blur-[140px] pointer-events-none" />
+        <div className="absolute top-1/4 left-1/4 w-[400px] h-[400px] bg-indigo-600/10 rounded-full blur-[140px] pointer-events-none" />
+        <div className="absolute bottom-1/4 right-1/4 w-[400px] h-[400px] bg-purple-600/10 rounded-full blur-[140px] pointer-events-none" />
 
-        <div className="relative z-10 max-w-5xl mx-auto w-full">
+        <div className="relative z-10 max-w-md w-full mx-auto">
           {/* Back to Top / Slide Up Prompt */}
-          <div className="flex items-center justify-between mb-8 pb-4 border-b border-[#1F293D]/60">
+          <div className="flex items-center justify-between mb-6 pb-3 border-b border-[#1F293D]/60">
             <button
               onClick={scrollToTop}
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#131824] hover:bg-[#182030] text-[#94A3B8] hover:text-white border border-[#1F293D] hover:border-[#00C0F3]/40 text-xs font-semibold transition-all group cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#131824] hover:bg-[#182030] text-[#94A3B8] hover:text-white border border-[#1F293D] hover:border-indigo-500/40 text-xs font-semibold transition-all group cursor-pointer"
             >
-              <ArrowUp size={14} className="group-hover:-translate-y-0.5 transition-transform text-[#00C0F3]" />
-              <span>Slide Up to Overview</span>
+              <ArrowUp size={14} className="group-hover:-translate-y-0.5 transition-transform text-indigo-400" />
+              <span>Back to Landing Page</span>
             </button>
 
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/30">
-              <ShieldCheck size={14} /> Verified Student Identity
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+              <ShieldCheck size={14} /> Verified Student Platform
             </span>
           </div>
 
-          {/* Split Bento Auth Row */}
-          <div className="grid lg:grid-cols-12 gap-8 items-center">
-            {/* Left Column: Highlights */}
-            <div className="hidden lg:flex lg:col-span-5 flex-col justify-between space-y-6">
-              <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#00C0F3]/10 border border-[#00C0F3]/30 text-[#00C0F3] text-xs font-bold mb-4 shadow-sm">
-                  <Sparkles size={14} /> The Future of Student Portfolios
-                </div>
-
-                <h2 className="text-3xl font-black text-white font-display tracking-tight leading-tight">
-                  Empower your skills with{" "}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#00C0F3] via-[#38BDF8] to-[#A3E635]">
-                    verifiable proof
-                  </span>
-                  .
-                </h2>
-
-                <p className="text-xs sm:text-sm text-[#94A3B8] mt-3.5 leading-relaxed">
-                  SkillVerse transforms self-reported claims into immutable evidence validated by live GitHub repositories, competitive ratings, and accredited coursework.
-                </p>
-              </div>
-
-              {/* Bento Feature Points */}
-              <div className="space-y-3">
-                {[
-                  {
-                    icon: BadgeCheck,
-                    color: "text-[#10B981]",
-                    bg: "bg-[#10B981]/10",
-                    border: "border-[#10B981]/30",
-                    title: "Ledger-Verified Badges",
-                    desc: "Recruiter-trusted proof connected to real-world code & tests",
-                  },
-                  {
-                    icon: Trophy,
-                    color: "text-[#FFA116]",
-                    bg: "bg-[#FFA116]/10",
-                    border: "border-[#FFA116]/30",
-                    title: "Competitive Coding Integration",
-                    desc: "Live sync with LeetCode, GitHub, Codeforces & CodeChef",
-                  },
-                  {
-                    icon: FolderKanban,
-                    color: "text-[#00C0F3]",
-                    bg: "bg-[#00C0F3]/10",
-                    border: "border-[#00C0F3]/30",
-                    title: "Interactive Project Showcase",
-                    desc: "Rich live demo previews, repository links, and tech stacks",
-                  },
-                ].map((feat) => {
-                  const Icon = feat.icon;
-                  return (
-                    <div
-                      key={feat.title}
-                      className="p-3.5 rounded-2xl bg-[#131824]/80 border border-[#1F293D] flex items-start gap-3.5 hover:border-[#232F47] transition-all"
-                    >
-                      <div className={`w-9 h-9 rounded-xl ${feat.bg} ${feat.border} border flex items-center justify-center ${feat.color} shrink-0`}>
-                        <Icon size={18} />
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-[#F1F5F9]">{feat.title}</h4>
-                        <p className="text-[11px] text-[#94A3B8] mt-0.5">{feat.desc}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="pt-2 flex items-center gap-2 text-xs text-[#64748B]">
-                <CheckCircle2 size={15} className="text-[#10B981]" />
-                <span>Adopted across top university engineering departments</span>
-              </div>
+          {/* Centered Auth Card */}
+          <div className="rounded-3xl border border-[#1F293D] bg-[#0F1420]/95 backdrop-blur-xl p-7 sm:p-9 shadow-[0_24px_60px_rgba(0,0,0,0.7)] relative overflow-hidden">
+            {/* Header */}
+            <div className="mb-6 text-left">
+              <h3 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mb-2">
+                {mode === "login" ? "Welcome back!" : "Create account"}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-400">
+                {mode === "login"
+                  ? "Sign in to continue your SkillVerse progress"
+                  : "Sign up to track your verified developer journey"}
+              </p>
             </div>
 
-            {/* Right Column: Full Interactive Auth Card */}
-            <div className="lg:col-span-7">
-              <div className="rounded-3xl border border-[#1F293D] bg-[#131824]/90 backdrop-blur-xl p-6 sm:p-9 shadow-[0_24px_48px_rgba(0,0,0,0.5)] relative overflow-hidden">
-                {/* Top Accent Line */}
-                <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-[#00C0F3] via-[#A3E635] to-[#10B981]" />
+            {/* Social Logins: Full width stacked buttons */}
+            <div className="space-y-3 mb-6">
+              {/* Google Button */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setGoogleModalOpen(true);
+                }}
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-xl bg-[#151C2C] hover:bg-[#1C263B] border border-[#2A364F] text-white flex items-center justify-center gap-3 text-sm font-semibold transition-all cursor-pointer shadow-sm active:scale-[0.99]"
+              >
+                <GoogleIcon size={18} />
+                <span>Continue with Google</span>
+              </button>
 
-                {/* Title & Mode Switcher */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-                  <div>
-                    <h3 className="text-2xl font-black text-white font-display">
-                      {mode === "login" ? "Sign in to SkillVerse" : "Create Student Account"}
-                    </h3>
-                    <p className="text-xs text-[#94A3B8] mt-1">
-                      {mode === "login"
-                        ? "Access your verified portfolio, readiness scores, and proofs."
-                        : "Start building your verified student identity and credentials."}
-                    </p>
-                  </div>
+              {/* GitHub Button */}
+              <button
+                type="button"
+                onClick={() => handleOAuthLogin("github")}
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-xl bg-[#151C2C] hover:bg-[#1C263B] border border-[#2A364F] text-white flex items-center justify-center gap-3 text-sm font-semibold transition-all cursor-pointer shadow-sm active:scale-[0.99]"
+              >
+                <GithubIcon size={18} />
+                <span>Continue with GitHub</span>
+              </button>
+            </div>
 
-                  {/* Mode Pill Toggle */}
-                  <div className="p-1 rounded-2xl bg-[#0A0D14] border border-[#1F293D] flex items-center shrink-0 self-start sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode("login");
-                        setError("");
-                      }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        mode === "login"
-                          ? "bg-[#00C0F3] text-[#0A0D14] shadow-sm"
-                          : "text-[#94A3B8] hover:text-white"
-                      }`}
-                    >
-                      Sign In
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMode("signup");
-                        setError("");
-                      }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        mode === "signup"
-                          ? "bg-[#00C0F3] text-[#0A0D14] shadow-sm"
-                          : "text-[#94A3B8] hover:text-white"
-                      }`}
-                    >
-                      Register
-                    </button>
-                  </div>
-                </div>
+            {/* Divider: OR */}
+            <div className="relative my-6 text-center">
+              <div className="absolute inset-0 flex items-center border-t border-[#2A364F]" />
+              <span className="relative px-3 text-[11px] font-bold tracking-wider uppercase bg-[#0F1420] text-slate-500">
+                OR
+              </span>
+            </div>
 
-                {/* Social Login Buttons */}
-                <div className="grid grid-cols-2 gap-3 mb-5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setGoogleModalOpen(true);
-                    }}
-                    disabled={loading}
-                    className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#0A0D14] hover:bg-[#182030] border border-[#1F293D] hover:border-[#4285F4]/60 text-xs font-medium text-white transition-all cursor-pointer group active:scale-98 shadow-sm"
-                  >
-                    <GoogleIcon size={16} />
-                    <span>Continue with Google</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleOAuthLogin("github")}
-                    disabled={loading}
-                    className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[#0A0D14] hover:bg-[#182030] border border-[#1F293D] hover:border-[#2A3754] text-xs font-medium text-white transition-all cursor-pointer"
-                  >
-                    <GithubIcon size={16} />
-                    <span>Continue with GitHub</span>
-                  </button>
-                </div>
-
-                {/* Auth Method Switcher (Password vs Email OTP) */}
-                <div className="flex items-center justify-between p-1.5 rounded-2xl bg-[#0A0D14] border border-[#1F293D] mb-5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthMethod("password");
-                      setError("");
-                    }}
-                    className={`flex-1 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      authMethod === "password"
-                        ? "bg-[#182030] text-[#00C0F3] font-bold border border-[#232F47]"
-                        : "text-[#94A3B8] hover:text-white"
-                    }`}
-                  >
-                    <Lock size={13} />
-                    <span>Password Sign In</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthMethod("otp");
-                      setError("");
-                    }}
-                    className={`flex-1 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                      authMethod === "otp"
-                        ? "bg-[#182030] text-[#00C0F3] font-bold border border-[#232F47]"
-                        : "text-[#94A3B8] hover:text-white"
-                    }`}
-                  >
-                    <KeyRound size={13} />
-                    <span>Gmail 6-Digit OTP</span>
-                  </button>
-                </div>
-
-                {/* Error Alert */}
-                {error && (
-                  <div className="p-3 mb-4 rounded-xl bg-[#EF4444]/10 border border-[#EF4444]/30 text-[#FCA5A5] text-xs">
-                    {error}
-                  </div>
-                )}
-
-                {/* Form */}
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  {mode === "signup" && (
-                    <div>
-                      <label className="block text-xs font-medium text-[#94A3B8] mb-1.5">
-                        Full Name <span className="text-[#00C0F3]">*</span>
-                      </label>
-                      <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#64748B]">
-                          <User size={15} />
-                        </div>
-                        <input
-                          type="text"
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          placeholder="Alex Rivera"
-                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#0A0D14] border border-[#1F293D] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none transition-colors"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#94A3B8] mb-1.5">
-                      {authMethod === "otp" ? "Gmail or Academic Email" : "Username or Email"}{" "}
-                      <span className="text-[#00C0F3]">*</span>
-                    </label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#64748B]">
-                        <Mail size={15} />
-                      </div>
-                      <input
-                        type="text"
-                        value={usernameOrEmail}
-                        onChange={(e) => setUsernameOrEmail(e.target.value)}
-                        placeholder={authMethod === "otp" ? "yourname@gmail.com" : "username or student@university.edu"}
-                        className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#0A0D14] border border-[#1F293D] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none transition-colors"
-                      />
-                    </div>
-                  </div>
-
-                  {authMethod === "password" ? (
-                    <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-xs font-medium text-[#94A3B8]">
-                          Password <span className="text-[#00C0F3]">*</span>
-                        </label>
-                        {mode === "login" && (
-                          <span className="text-[11px] text-[#00C0F3] hover:underline cursor-pointer">
-                            Forgot password?
-                          </span>
-                        )}
-                      </div>
-                      <div className="relative">
-                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#64748B]">
-                          <Lock size={15} />
-                        </div>
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder="••••••••••••"
-                          className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#0A0D14] border border-[#1F293D] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none transition-colors"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#64748B] hover:text-white transition-colors cursor-pointer"
-                        >
-                          {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-3.5 rounded-2xl bg-[#0A0D14] border border-[#1F293D] text-xs text-[#94A3B8] flex items-center gap-2">
-                      <KeyRound size={16} className="text-[#00C0F3] shrink-0" />
-                      <span>A 6-digit one-time verification code will be sent to your Gmail inbox.</span>
-                    </div>
-                  )}
-
-                  {mode === "signup" && (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-medium text-[#94A3B8] mb-1">
-                          University / College
-                        </label>
-                        <input
-                          type="text"
-                          value={college}
-                          onChange={(e) => setCollege(e.target.value)}
-                          placeholder="ABC University"
-                          className="w-full px-3 py-2 rounded-xl bg-[#0A0D14] border border-[#1F293D] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none transition-colors"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-[#94A3B8] mb-1">
-                          Degree / Major
-                        </label>
-                        <input
-                          type="text"
-                          value={degree}
-                          onChange={(e) => setDegree(e.target.value)}
-                          placeholder="B.Tech CS"
-                          className="w-full px-3 py-2 rounded-xl bg-[#0A0D14] border border-[#1F293D] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none transition-colors"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <label className="flex items-center gap-2 cursor-pointer text-[#94A3B8] hover:text-white">
-                      <input
-                        type="checkbox"
-                        checked={rememberMe}
-                        onChange={(e) => setRememberMe(e.target.checked)}
-                        className="w-3.5 h-3.5 rounded bg-[#0A0D14] border-[#1F293D] text-[#00C0F3] focus:ring-0 focus:ring-offset-0"
-                      />
-                      <span>Remember this device</span>
-                    </label>
-
-                    <span className="text-[11px] text-[#64748B]">256-bit encrypted</span>
-                  </div>
-
-                  {/* Submit Action */}
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full inline-flex items-center justify-center gap-2 py-3 mt-2 rounded-xl text-xs font-semibold bg-[#00C0F3] hover:bg-[#38BDF8] text-[#0A0D14] shadow-[0_8px_20px_rgba(0,192,243,0.25)] transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
-                  >
-                    {loading ? (
-                      <span className="inline-block w-4 h-4 border-2 border-[#0A0D14] border-t-transparent rounded-full animate-spin" />
-                    ) : authMethod === "otp" ? (
-                      <>
-                        <span>Send 6-Digit Code to Gmail</span>
-                        <ArrowRight size={14} />
-                      </>
-                    ) : (
-                      <>
-                        <span>
-                          {mode === "login"
-                            ? "Sign In to SkillVerse"
-                            : "Create Free Student Account"}
-                        </span>
-                        <ArrowRight size={14} />
-                      </>
-                    )}
-                  </button>
-                </form>
+            {/* Error Alert */}
+            {error && (
+              <div className="p-3 mb-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                {error}
               </div>
+            )}
+
+            {/* Form */}
+            <form onSubmit={handleSubmit} className="space-y-4 text-left">
+              {mode === "signup" && (
+                <div>
+                  <label className="block text-[11px] font-bold tracking-wider uppercase text-slate-400 mb-1.5">
+                    FULL NAME
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Fauzia Khan"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-indigo-500 text-sm text-white placeholder-slate-500 focus:outline-none transition-colors"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-bold tracking-wider uppercase text-slate-400 mb-1.5">
+                  EMAIL
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={usernameOrEmail}
+                  onChange={(e) => setUsernameOrEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-indigo-500 text-sm text-white placeholder-slate-500 focus:outline-none transition-colors"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[11px] font-bold tracking-wider uppercase text-slate-400">
+                    PASSWORD
+                  </label>
+                  {mode === "login" && (
+                    <button
+                      type="button"
+                      onClick={() => setOtpModalOpen(true)}
+                      className="text-xs text-indigo-400 hover:text-indigo-300 hover:underline cursor-pointer"
+                    >
+                      Use Gmail Code
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-indigo-500 text-sm text-white placeholder-slate-500 focus:outline-none transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+              </div>
+
+              {mode === "signup" && (
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block text-[10px] font-bold tracking-wider uppercase text-slate-400 mb-1">
+                      COLLEGE / UNIVERSITY
+                    </label>
+                    <input
+                      type="text"
+                      value={college}
+                      onChange={(e) => setCollege(e.target.value)}
+                      placeholder="ABC University"
+                      className="w-full px-3 py-2 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none transition-colors"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold tracking-wider uppercase text-slate-400 mb-1">
+                      DEGREE / MAJOR
+                    </label>
+                    <input
+                      type="text"
+                      value={degree}
+                      onChange={(e) => setDegree(e.target.value)}
+                      placeholder="B.Tech CS"
+                      className="w-full px-3 py-2 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-indigo-500 text-xs text-white placeholder-slate-500 focus:outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Submit Button */}
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 rounded-xl font-bold text-sm bg-indigo-600 hover:bg-indigo-500 text-white transition-all cursor-pointer shadow-md shadow-indigo-600/20 active:scale-[0.99] flex items-center justify-center gap-2 mt-2"
+              >
+                {loading ? (
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <>
+                    <span>{mode === "login" ? "Sign In" : "Create Account"}</span>
+                    <ArrowRight size={16} />
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* Mode Switcher */}
+            <div className="mt-6 text-center text-xs text-slate-400">
+              {mode === "login" ? (
+                <p>
+                  Don't have an account?{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("signup");
+                      setError("");
+                    }}
+                    className="font-semibold text-indigo-400 hover:text-indigo-300 hover:underline cursor-pointer"
+                  >
+                    Sign up
+                  </button>
+                </p>
+              ) : (
+                <p>
+                  Already have an account?{" "}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("login");
+                      setError("");
+                    }}
+                    className="font-semibold text-indigo-400 hover:text-indigo-300 hover:underline cursor-pointer"
+                  >
+                    Sign in
+                  </button>
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -818,6 +778,13 @@ export function LandingPage({ onLogin }) {
         isOpen={googleModalOpen}
         onClose={() => setGoogleModalOpen(false)}
         onSelectAccount={handleSelectGoogleAccount}
+      />
+
+      {/* GitHub Authentication Modal */}
+      <GithubAuthModal
+        isOpen={githubModalOpen}
+        onClose={() => setGithubModalOpen(false)}
+        onSelectAccount={handleSelectGithubAccount}
       />
 
       {/* 6-Digit Gmail OTP Verification Modal */}

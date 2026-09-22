@@ -1,21 +1,45 @@
 import React, { useState, useEffect } from "react";
-import { X, User, ArrowRight, ShieldCheck, Mail, Lock, Sparkles } from "lucide-react";
+import { X, ArrowRight, UserCircle2, Mail, User } from "lucide-react";
 import { GoogleIcon } from "../common/PlatformIcons";
 
 export function GoogleAuthModal({ isOpen, onClose, onSelectAccount }) {
-  const [email, setEmail] = useState("");
-  const [fullName, setFullName] = useState("");
+  const [showManualInput, setShowManualInput] = useState(false);
+  const [customEmail, setCustomEmail] = useState("");
+  const [customName, setCustomName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [selectedUserEmail, setSelectedUserEmail] = useState("");
   const [error, setError] = useState("");
-  const [step, setStep] = useState("email"); // "email" | "confirm"
+
+  // Authentic Google Accounts matching Image 1
+  const googleAccounts = [
+    {
+      name: "fauzia Khan",
+      email: "fauziakhan7266@gmail.com",
+      avatar: "https://api.dicebear.com/7.x/bottts/svg?seed=fauzia_cat&backgroundColor=38bdf8",
+      customBadge: (
+        <div className="w-8 h-8 rounded-full bg-[#38BDF8] flex items-center justify-center text-white text-base shadow-sm">
+          🐱
+        </div>
+      ),
+    },
+    {
+      name: "student",
+      email: "student7266@gmail.com",
+      avatar: "https://api.dicebear.com/7.x/initials/svg?seed=student&backgroundColor=5D4037",
+      customBadge: (
+        <div className="w-8 h-8 rounded-full bg-[#5D4037] text-white flex items-center justify-center font-medium text-sm shadow-sm">
+          s
+        </div>
+      ),
+    },
+  ];
 
   useEffect(() => {
     if (isOpen) {
-      setEmail("");
-      setFullName("");
-      setLoading(false);
       setError("");
-      setStep("email");
+      setLoading(false);
+      setShowManualInput(false);
+      setSelectedUserEmail("");
     }
   }, [isOpen]);
 
@@ -32,173 +56,204 @@ export function GoogleAuthModal({ isOpen, onClose, onSelectAccount }) {
 
   if (!isOpen) return null;
 
-  const handleNext = (e) => {
-    if (e) e.preventDefault();
+  const handleSelect = (account) => {
+    setSelectedUserEmail(account.email);
+    setLoading(true);
     setError("");
 
-    const cleanEmail = email.trim();
-    if (!cleanEmail) {
-      setError("Enter a valid Google email address or phone.");
-      return;
-    }
-
-    const fullEmail = cleanEmail.includes("@") ? cleanEmail : `${cleanEmail}@gmail.com`;
-    const inferredName = fullName.trim() || fullEmail.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-
-    setLoading(true);
     setTimeout(() => {
       setLoading(false);
       onSelectAccount({
         type: "google",
-        name: inferredName,
-        email: fullEmail,
-        username: fullEmail.split("@")[0],
+        name: account.name,
+        email: account.email,
+        username: account.email.split("@")[0],
+        avatar: account.avatar,
         provider: "Google Identity Services",
       });
       onClose();
-    }, 300);
+    }, 400);
   };
 
+  const handleManualSubmit = (e) => {
+    if (e) e.preventDefault();
+    const cleanEmail = customEmail.trim();
+    if (!cleanEmail) {
+      setError("Please enter your Google email address.");
+      return;
+    }
+
+    const fullEmail = cleanEmail.includes("@") ? cleanEmail : `${cleanEmail}@gmail.com`;
+    const inferredName =
+      customName.trim() ||
+      fullEmail
+        .split("@")[0]
+        .replace(/[._]/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+    const newAccount = {
+      name: inferredName,
+      email: fullEmail,
+      avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(inferredName)}&backgroundColor=4285F4`,
+    };
+
+    handleSelect(newAccount);
+  };
+
+  const hostname = window.location.hostname || "localhost:5173";
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto font-[Inter,sans-serif]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto font-['Google_Sans',-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif]">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/80 backdrop-blur-md transition-opacity animate-in fade-in duration-200"
+        className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
         onClick={onClose}
       />
 
-      {/* Authentic Google Sign-In Card */}
-      <div className="relative w-full max-w-[430px] rounded-3xl bg-[#202124] border border-[#3C4043] shadow-[0_24px_70px_rgba(0,0,0,0.9)] text-white p-7 sm:p-9 z-10 animate-in fade-in zoom-in-95 duration-200 text-left">
+      {/* Official Google Account Chooser (Image 1 replica) */}
+      <div className="relative w-full max-w-[680px] rounded-[28px] bg-white text-[#1F1F1F] shadow-[0_24px_70px_rgba(0,0,0,0.3)] border border-[#E0E0E0] p-6 sm:p-8 z-10 animate-in fade-in zoom-in-95 duration-200 text-left">
         {/* Close Button */}
         <button
           onClick={onClose}
           type="button"
-          className="absolute top-5 right-5 p-2 rounded-full text-[#9AA0A6] hover:text-white hover:bg-[#303134] transition-all cursor-pointer"
+          className="absolute top-5 right-5 p-2 rounded-full text-[#5F6368] hover:text-[#1F1F1F] hover:bg-[#F1F3F4] transition-all cursor-pointer"
           title="Close (Esc)"
         >
           <X size={18} />
         </button>
 
-        {/* Google Header */}
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#303134] mb-3 shadow-inner">
-            <GoogleIcon size={26} />
-          </div>
-          <h2 className="text-2xl font-normal text-[#E8EAED] tracking-normal font-sans">
+        {/* Top Header: Google G Icon + Sign in with Google */}
+        <div className="flex items-center gap-2.5 pb-6 border-b border-[#E0E0E0] mb-6">
+          <GoogleIcon size={20} />
+          <span className="text-sm font-medium text-[#444746]">
             Sign in with Google
-          </h2>
-          <p className="text-xs text-[#9AA0A6] mt-1.5">
-            to continue to <span className="text-[#8AB4F8] font-semibold">SkillVerse</span>
-          </p>
+          </span>
         </div>
 
         {loading ? (
-          <div className="py-12 text-center space-y-4">
-            <div className="inline-block w-9 h-9 border-3 border-[#8AB4F8] border-t-transparent rounded-full animate-spin" />
-            <p className="text-xs text-[#E8EAED]">
-              Connecting with Google Identity Services...
+          <div className="py-14 text-center space-y-4">
+            <div className="inline-block w-9 h-9 border-3 border-[#1A73E8] border-t-transparent rounded-full animate-spin" />
+            <p className="text-sm font-medium text-[#1F1F1F]">
+              Signing in as <strong className="text-[#1A73E8]">{selectedUserEmail}</strong>...
             </p>
           </div>
+        ) : !showManualInput ? (
+          /* Two Column Layout (Image 1) */
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
+            {/* Left Column: Heading & target domain */}
+            <div className="pr-2">
+              <h2 className="text-3xl sm:text-[34px] font-normal text-[#1F1F1F] leading-tight mb-2 tracking-tight">
+                Choose an account
+              </h2>
+              <p className="text-sm text-[#1F1F1F]">
+                to continue to{" "}
+                <span className="text-[#1A73E8] font-medium">{hostname}</span>
+              </p>
+            </div>
+
+            {/* Right Column: Account list */}
+            <div className="space-y-0 divide-y divide-[#E0E0E0] border-t sm:border-t-0 border-[#E0E0E0]">
+              {googleAccounts.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  onClick={() => handleSelect(acc)}
+                  className="w-full flex items-center gap-3.5 py-3.5 px-3 rounded-xl hover:bg-[#F2F2F2] transition-colors text-left cursor-pointer group"
+                >
+                  <div className="shrink-0">{acc.customBadge}</div>
+                  <div className="flex-1 min-w-0">
+                    <h4 className="text-sm font-medium text-[#1F1F1F] truncate leading-snug">
+                      {acc.name}
+                    </h4>
+                    <p className="text-xs text-[#444746] truncate leading-normal">
+                      {acc.email}
+                    </p>
+                  </div>
+                </button>
+              ))}
+
+              {/* Use Another Account Button */}
+              <button
+                type="button"
+                onClick={() => setShowManualInput(true)}
+                className="w-full flex items-center gap-3.5 py-3.5 px-3 rounded-xl hover:bg-[#F2F2F2] transition-colors text-left cursor-pointer text-[#1F1F1F]"
+              >
+                <div className="w-8 h-8 rounded-full flex items-center justify-center text-[#5F6368]">
+                  <UserCircle2 size={24} />
+                </div>
+                <span className="text-sm font-medium">Use another account</span>
+              </button>
+            </div>
+          </div>
         ) : (
-          <form onSubmit={handleNext} className="space-y-4">
+          /* Manual Google Account Input Form */
+          <form onSubmit={handleManualSubmit} className="space-y-4 max-w-md mx-auto py-2">
             {error && (
-              <div className="p-3 rounded-xl bg-[#EA4335]/15 border border-[#EA4335]/40 text-[#F28B82] text-xs">
+              <div className="p-3 rounded-xl bg-red-50 text-red-600 text-xs border border-red-200">
                 {error}
               </div>
             )}
 
             <div>
-              <label className="block text-xs text-[#9AA0A6] mb-1.5 font-medium">
-                Email or phone <span className="text-[#8AB4F8]">*</span>
+              <label className="block text-xs font-medium text-[#444746] mb-1.5">
+                Google Email Address
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#80868B]">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#5F6368]">
                   <Mail size={16} />
                 </div>
                 <input
                   type="email"
                   autoFocus
                   required
-                  value={email}
+                  value={customEmail}
                   onChange={(e) => {
-                    setEmail(e.target.value);
+                    setCustomEmail(e.target.value);
                     if (error) setError("");
                   }}
                   placeholder="name@gmail.com"
-                  className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#303134] border border-[#5F6368] focus:border-[#8AB4F8] text-sm text-white placeholder-[#80868B] focus:outline-none transition-colors"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#747775] focus:border-[#1A73E8] text-sm text-[#1F1F1F] placeholder-[#747775] focus:outline-none transition-colors"
                 />
-              </div>
-              <div className="flex justify-start mt-1.5">
-                <button
-                  type="button"
-                  onClick={() => setEmail("student@gmail.com")}
-                  className="text-[11px] text-[#8AB4F8] hover:underline cursor-pointer"
-                >
-                  Forgot email?
-                </button>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs text-[#9AA0A6] mb-1.5 font-medium">
+              <label className="block text-xs font-medium text-[#444746] mb-1.5">
                 Display Name (Optional)
               </label>
               <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#80868B]">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#5F6368]">
                   <User size={16} />
                 </div>
                 <input
                   type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
                   placeholder="e.g. Fauzia Khan"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#303134] border border-[#5F6368] focus:border-[#8AB4F8] text-xs text-white placeholder-[#80868B] focus:outline-none transition-colors"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#747775] focus:border-[#1A73E8] text-sm text-[#1F1F1F] placeholder-[#747775] focus:outline-none transition-colors"
                 />
               </div>
             </div>
 
-            <div className="text-[11px] text-[#9AA0A6] leading-relaxed pt-1">
-              Not your computer? Use Guest mode to sign in privately.{" "}
-              <span className="text-[#8AB4F8] hover:underline cursor-pointer">Learn more</span>
-            </div>
-
-            {/* Action Buttons */}
             <div className="flex items-center justify-between pt-3">
               <button
                 type="button"
-                onClick={onClose}
-                className="text-xs text-[#8AB4F8] font-medium hover:underline cursor-pointer"
+                onClick={() => setShowManualInput(false)}
+                className="text-xs font-medium text-[#1A73E8] hover:underline cursor-pointer"
               >
-                Cancel
+                &larr; Back to account list
               </button>
 
               <button
                 type="submit"
-                className="px-6 py-2.5 rounded-full bg-[#8AB4F8] hover:bg-[#AECBFA] text-[#202124] text-xs font-bold transition-all cursor-pointer shadow-md active:scale-98 flex items-center gap-1.5"
+                className="px-6 py-2.5 rounded-full bg-[#1A73E8] hover:bg-[#1557B0] text-white text-xs font-semibold transition-all cursor-pointer shadow-sm flex items-center gap-1.5"
               >
-                <span>Next</span>
+                <span>Continue</span>
                 <ArrowRight size={14} />
               </button>
             </div>
           </form>
         )}
-
-        {/* Security & Disclaimer Footer */}
-        <div className="mt-8 pt-4 border-t border-[#3C4043] text-[11px] text-[#9AA0A6] leading-relaxed">
-          <p>
-            Google Identity Services will share your verified account details with SkillVerse.
-          </p>
-          <div className="flex items-center justify-between text-[10px] text-[#80868B] mt-3">
-            <span>English (United States)</span>
-            <div className="flex gap-2">
-              <span className="hover:underline cursor-pointer">Help</span>
-              <span>·</span>
-              <span className="hover:underline cursor-pointer">Privacy</span>
-              <span>·</span>
-              <span className="hover:underline cursor-pointer">Terms</span>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   );
