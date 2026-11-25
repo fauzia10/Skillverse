@@ -5,9 +5,9 @@ import { protect } from "../middleware/auth.js";
 const router = express.Router();
 
 // GET /api/certificates
-router.get("/", protect, (req, res) => {
+router.get("/", protect, async (req, res) => {
   try {
-    const certificates = db.getCertificates(req.user.id);
+    const certificates = await db.getCertificates(req.user.id);
     return res.json({
       success: true,
       certificates,
@@ -22,7 +22,7 @@ router.get("/", protect, (req, res) => {
 });
 
 // POST /api/certificates
-router.post("/", protect, (req, res) => {
+router.post("/", protect, async (req, res) => {
   try {
     const certData = req.body;
     if (!certData.title) {
@@ -32,7 +32,7 @@ router.post("/", protect, (req, res) => {
       });
     }
 
-    const created = db.addCertificate(req.user.id, certData);
+    const created = await db.addCertificate(req.user.id, certData);
     return res.status(201).json({
       success: true,
       message: `Certificate "${created.title}" added successfully.`,
@@ -48,10 +48,10 @@ router.post("/", protect, (req, res) => {
 });
 
 // DELETE /api/certificates/:id
-router.delete("/:id", protect, (req, res) => {
+router.delete("/:id", protect, async (req, res) => {
   try {
     const { id } = req.params;
-    db.deleteCertificate(req.user.id, id);
+    await db.deleteCertificate(req.user.id, id);
     return res.json({
       success: true,
       message: "Certificate deleted successfully.",

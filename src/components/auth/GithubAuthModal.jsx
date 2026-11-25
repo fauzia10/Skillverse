@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { X, ArrowRight, ShieldCheck, Sparkles, Check, AlertCircle, RefreshCw } from "lucide-react";
 import { GithubIcon } from "../common/PlatformIcons";
+import { fetchGitHubFullData } from "../../utils/platformFetcher";
 
 export function GithubAuthModal({ isOpen, onClose, onSelectAccount }) {
   const [username, setUsername] = useState("");
@@ -10,7 +11,7 @@ export function GithubAuthModal({ isOpen, onClose, onSelectAccount }) {
   const [error, setError] = useState("");
 
   // Quick suggestions for fast testing
-  const suggestions = ["torvalds", "octocat", "shadcn", "leerob"];
+  const suggestions = ["fauzia10", "octocat", "shadcn", "torvalds"];
 
   useEffect(() => {
     if (isOpen) {
@@ -102,7 +103,7 @@ export function GithubAuthModal({ isOpen, onClose, onSelectAccount }) {
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     const cleanUser = username.trim().replace(/^@/, "");
     if (!cleanUser) {
@@ -113,28 +114,41 @@ export function GithubAuthModal({ isOpen, onClose, onSelectAccount }) {
     setLoading(true);
     localStorage.setItem("skillverse_last_github_user", cleanUser);
 
-    const finalAccount = profileData || {
-      name: cleanUser,
-      username: cleanUser,
-      avatar: `https://api.dicebear.com/7.x/identicon/svg?seed=${cleanUser}`,
-      email: `${cleanUser.toLowerCase()}@users.noreply.github.com`,
-      bio: "Software Developer",
-    };
-
-    setTimeout(() => {
+    try {
+      const fullGithubData = await fetchGitHubFullData(cleanUser);
       setLoading(false);
       onSelectAccount({
         type: "github",
-        name: finalAccount.name || cleanUser,
-        username: finalAccount.username || cleanUser,
-        githubUsername: finalAccount.username || cleanUser,
-        email: finalAccount.email || `${cleanUser.toLowerCase()}@users.noreply.github.com`,
-        avatar: finalAccount.avatar,
-        bio: finalAccount.bio,
+        name: fullGithubData.name || cleanUser,
+        username: fullGithubData.username || cleanUser,
+        githubUsername: fullGithubData.username || cleanUser,
+        email: fullGithubData.email || `${cleanUser.toLowerCase()}@users.noreply.github.com`,
+        avatar: fullGithubData.avatar,
+        bio: fullGithubData.bio,
+        provider: "GitHub",
+        projects: fullGithubData.projects,
+        skills: fullGithubData.skills,
+        repos: fullGithubData.repos,
+        contributions: fullGithubData.contributions,
+        totalCommits: fullGithubData.totalCommits,
+        followers: fullGithubData.followers,
+      });
+      onClose();
+    } catch (err) {
+      setLoading(false);
+      console.warn("GitHub full fetch fallback:", err.message);
+      onSelectAccount({
+        type: "github",
+        name: profileData?.name || cleanUser,
+        username: cleanUser,
+        githubUsername: cleanUser,
+        email: profileData?.email || `${cleanUser.toLowerCase()}@users.noreply.github.com`,
+        avatar: profileData?.avatar || `https://api.dicebear.com/7.x/identicon/svg?seed=${cleanUser}`,
+        bio: profileData?.bio || "Software Developer & Open Source Contributor",
         provider: "GitHub",
       });
       onClose();
-    }, 400);
+    }
   };
 
   return (

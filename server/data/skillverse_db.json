@@ -1,9 +1,81 @@
 {
-  "users": [],
-  "profiles": {},
-  "skills": {},
-  "projects": {},
-  "certificates": {},
-  "settings": {},
-  "avatars": {}
+  "users": [
+    {
+      "id": "usr_1791109322220_y0p8sxs7l",
+      "createdAt": "2026-10-04T10:22:02.220Z",
+      "role": "admin",
+      "isVerified": false,
+      "status": "active",
+      "name": "fauzia Khan",
+      "email": "fauziakhan7266@gmail.com",
+      "username": "fauziakhan7266",
+      "password": "$2b$08$2LhsD8JoFM9fsKso.VrKKOwRVh6PiiqZvH1CducO0AFTyUefwAmnK",
+      "provider": "Google Identity Services"
+    }
+  ],
+  "profiles": {
+    "usr_1791109322220_y0p8sxs7l": {
+      "name": "fauzia Khan",
+      "email": "fauziakhan7266@gmail.com",
+      "college": "",
+      "degree": "",
+      "graduationYear": 2028,
+      "cgpa": "8.5",
+      "targetRole": "Full Stack Engineer",
+      "bio": "Aspiring software engineer passionate about building impactful technology.",
+      "githubUsername": "",
+      "leetcodeUsername": "",
+      "codeforcesUsername": "",
+      "hackerrankUsername": "",
+      "gfgUsername": "",
+      "codechefUsername": "",
+      "coursework": [
+        "Data Structures & Algorithms",
+        "Database Management Systems",
+        "Operating Systems",
+        "Computer Networks"
+      ],
+      "updatedAt": "2026-10-04T10:22:02.222Z"
+    }
+  },
+  "skills": {
+    "usr_1791109322220_y0p8sxs7l": []
+  },
+  "projects": {
+    "usr_1791109322220_y0p8sxs7l": []
+  },
+  "certificates": {
+    "usr_1791109322220_y0p8sxs7l": []
+  },
+  "settings": {
+    "usr_1791109322220_y0p8sxs7l": {
+      "profileVisibility": "Public",
+      "emailNotifications": true,
+      "assessmentReminders": true,
+      "githubAutoSync": true,
+      "darkMode": true,
+      "updatedAt": "2026-10-04T10:22:02.224Z"
+    }
+  },
+  "avatars": {
+    "usr_1791109322220_y0p8sxs7l": "https://api.dicebear.com/7.x/bottts/svg?seed=fauzia_cat&backgroundColor=38bdf8"
+  },
+  "broadcast": null,
+  "auditLogs": [
+    {
+      "id": "log_1791108849290_d7ex0",
+      "timestamp": "2026-10-04T10:14:09.290Z",
+      "action": "ADMIN_PIN_VERIFIED",
+      "details": "Admin Master Passcode verified successfully",
+      "actor": "MASTER_PIN"
+    },
+    {
+      "id": "log_1791109322220_6sn5w",
+      "timestamp": "2026-10-04T10:22:02.220Z",
+      "action": "USER_CREATED",
+      "details": "User fauziakhan7266@gmail.com (fauzia Khan) registered",
+      "actor": "usr_1791109322220_y0p8sxs7l"
+    }
+  ],
+  "adminPin": "admin2026"
 }

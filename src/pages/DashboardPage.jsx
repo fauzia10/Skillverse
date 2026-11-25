@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   Plus,
   BadgeCheck,
@@ -34,9 +34,14 @@ import { PrimaryButton, SecondaryButton } from "../components/common/FormControl
 import { AddSkillModal } from "../components/modals/AddSkillModal";
 import { AutoFetchPlatformModal } from "../components/modals/AutoFetchPlatformModal";
 import { ProjectsShowcase } from "../components/projects/ProjectsShowcase";
-import { GAP_DATA, gapPriority, PROGRESS_DATA, getSkillIcon } from "../data/mockData";
+import { gapPriority, getSkillIcon } from "../data/mockData";
 import { CodingProfilesWidget } from "../components/profile/CodingProfilesWidget";
 import { Zap } from "lucide-react";
+import {
+  calculateReadinessScore,
+  calculateReadinessTrajectory,
+  calculateSkillGaps,
+} from "../utils/readinessCalculator";
 
 export function DashboardPage({
   skills = [],
@@ -52,6 +57,23 @@ export function DashboardPage({
 }) {
   const [skillModal, setSkillModal] = useState(false);
   const [autoFetchOpen, setAutoFetchOpen] = useState(false);
+
+  // Dynamically calculate live Readiness metrics from live data
+  const readiness = useMemo(
+    () => calculateReadinessScore(skills, projects, certificates, profile),
+    [skills, projects, certificates, profile]
+  );
+  const readinessScore = readiness.score;
+
+  const progressData = useMemo(
+    () => calculateReadinessTrajectory(skills, projects, certificates, profile),
+    [skills, projects, certificates, profile]
+  );
+
+  const gapData = useMemo(
+    () => calculateSkillGaps(skills, profile?.careerGoal || "Full Stack Engineer"),
+    [skills, profile?.careerGoal]
+  );
 
   const handleApplyFetchedMetrics = (data) => {
     if (!setProfile) return;
@@ -98,16 +120,6 @@ export function DashboardPage({
     }
     setProfile(updated);
   };
-
-  const verifiedCount = skills.filter((s) => s.verified).length;
-  const hasAnyData = skills.length > 0 || (projects?.length || 0) > 0 || (certificates?.length || 0) > 0;
-  const baseScore = hasAnyData ? 30 : 0;
-  const skillBonus = Math.min(30, verifiedCount * 6 + skills.length * 2);
-  const projectBonus = Math.min(25, (projects?.length || 0) * 8);
-  const certBonus = Math.min(15, (certificates?.length || 0) * 5);
-  const readinessScore = hasAnyData
-    ? Math.min(98, Math.round(baseScore + skillBonus + projectBonus + certBonus))
-    : 0;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -363,21 +375,21 @@ export function DashboardPage({
         {/* Growth chart */}
         <Card className="p-6 sm:p-7">
           <SectionHeading title="Growth Progress" />
-          {PROGRESS_DATA.length > 0 ? (
+          {progressData && progressData.length > 0 ? (
             <>
               <div className="h-44" role="img" aria-label="Line chart showing career readiness score rising">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={PROGRESS_DATA} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                  <LineChart data={progressData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                     <CartesianGrid stroke="#1F293D" vertical={false} />
                     <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#94A3B8" }} axisLine={{ stroke: "#1F293D" }} tickLine={false} />
-                    <YAxis tick={{ fontSize: 11, fill: "#94A3B8" }} axisLine={false} tickLine={false} domain={[40, 100]} />
+                    <YAxis tick={{ fontSize: 11, fill: "#94A3B8" }} axisLine={false} tickLine={false} domain={[0, 100]} />
                     <Tooltip contentStyle={{ borderRadius: 16, backgroundColor: "#182030", border: "1px solid #232F47", color: "#F1F5F9", boxShadow: "0 8px 24px rgba(0,0,0,0.4)" }} />
                     <Line type="monotone" dataKey="score" stroke="#00C0F3" strokeWidth={3} dot={{ fill: "#00C0F3", r: 4, stroke: "#131824", strokeWidth: 2 }} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
               <p className="text-xs text-[#A3E635] font-bold mt-2">
-                📈 Readiness score tracked in real-time as you add skills & projects.
+                📈 Readiness score tracked in real-time as you add skills & projects ({readinessScore}%).
               </p>
             </>
           ) : (
@@ -394,9 +406,9 @@ export function DashboardPage({
         {/* Skill Gaps */}
         <Card className="p-6 sm:p-7">
           <SectionHeading title="Priority Skill Gaps" />
-          {GAP_DATA.length > 0 ? (
+          {gapData && gapData.length > 0 ? (
             <div className="space-y-2.5 mb-3">
-              {GAP_DATA.slice(0, 3).map((g) => (
+              {gapData.slice(0, 3).map((g) => (
                 <button
                   key={g.skill}
                   onClick={() => onNavigate("gap")}

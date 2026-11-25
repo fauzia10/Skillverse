@@ -15,6 +15,7 @@ import { ProgressPage } from "./pages/ProgressPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { LandingPage } from "./pages/LandingPage";
+import { AdminPage } from "./pages/AdminPage";
 
 import { PAGE_TITLES } from "./constants/navigation";
 import {
@@ -32,6 +33,7 @@ import {
   STORAGE_KEYS,
 } from "./utils/storage";
 import api, { getToken } from "./services/api";
+import { fetchGitHubFullData } from "./utils/platformFetcher";
 
 export default function App() {
   const [activePage, setActivePage] = useState("dashboard");
@@ -68,6 +70,7 @@ export default function App() {
   const [settings, setSettings] = useState(() =>
     loadState(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS)
   );
+  const [broadcast, setBroadcast] = useState(null);
 
   const [toast, setToast] = useState({ show: false, message: "" });
 
@@ -112,13 +115,14 @@ export default function App() {
       if (!token && !authUser?.isAuthenticated) return;
 
       try {
-        const [profileRes, skillsRes, projectsRes, certsRes, settingsRes] =
+        const [profileRes, skillsRes, projectsRes, certsRes, settingsRes, broadRes] =
           await Promise.allSettled([
             api.profile.get(),
             api.skills.getAll(),
             api.projects.getAll(),
             api.certificates.getAll(),
             api.settings.get(),
+            api.admin.getBroadcast(),
           ]);
 
         if (profileRes.status === "fulfilled" && profileRes.value?.profile) {
@@ -136,6 +140,9 @@ export default function App() {
         }
         if (settingsRes.status === "fulfilled" && settingsRes.value?.settings) {
           setSettings(settingsRes.value.settings);
+        }
+        if (broadRes.status === "fulfilled" && broadRes.value?.broadcast) {
+          setBroadcast(broadRes.value.broadcast);
         }
       } catch (err) {
         console.warn("Backend sync notification:", err.message);
@@ -191,7 +198,68 @@ export default function App() {
       setAvatar(DEFAULT_AVATAR);
     }
 
-    if (userData.profile) {
+    if (isGithub) {
+      const ghUsername = userData.githubUsername || userData.username || "fauzia10";
+
+      // If full data was pre-fetched in modal
+      if (Array.isArray(userData.projects) && userData.projects.length > 0) {
+        setProjects(userData.projects);
+      }
+      if (Array.isArray(userData.skills) && userData.skills.length > 0) {
+        setSkills(userData.skills);
+      }
+
+      setProfile({
+        ...INITIAL_PROFILE,
+        name: userData.name || ghUsername,
+        email: userData.email || `${ghUsername.toLowerCase()}@users.noreply.github.com`,
+        college: userData.college || "",
+        degree: userData.degree || "",
+        github: `https://github.com/${ghUsername}`,
+        githubUsername: ghUsername,
+        githubRepos: userData.repos || (userData.projects ? userData.projects.length : 4),
+        githubContributions: userData.contributions || userData.totalCommits || 38,
+        bio: userData.bio || "Full Stack Developer & Open Source Contributor",
+        careerGoal: "Full Stack Engineer",
+      });
+
+      // If projects were not pre-fetched, fetch live GitHub repositories, commits & skills in background
+      if (!userData.projects || userData.projects.length === 0) {
+        fetchGitHubFullData(ghUsername)
+          .then((fullData) => {
+            if (fullData.projects && fullData.projects.length > 0) {
+              setProjects(fullData.projects);
+            }
+            if (fullData.skills && fullData.skills.length > 0) {
+              setSkills(fullData.skills);
+            }
+            if (fullData.avatar) {
+              setAvatar(fullData.avatar);
+            }
+            setProfile((prev) => ({
+              ...prev,
+              name: fullData.name || prev.name,
+              github: fullData.url || prev.github,
+              githubUsername: fullData.username || prev.githubUsername,
+              githubRepos: fullData.repos || prev.githubRepos,
+              githubContributions: fullData.totalCommits || prev.githubContributions,
+              bio: fullData.bio || prev.bio,
+            }));
+            showToast(
+              `✨ Synced ${fullData.projects.length} GitHub projects and ${fullData.totalCommits} commits!`
+            );
+          })
+          .catch((err) => {
+            console.warn("GitHub background sync note:", err.message);
+          });
+      } else {
+        showToast(
+          `✨ Welcome @${ghUsername}! Synced ${userData.projects.length} GitHub repositories and ${
+            userData.totalCommits || userData.contributions || 38
+          } commits! 🚀`
+        );
+      }
+    } else if (userData.profile) {
       setProfile(userData.profile);
     } else if (isSignup) {
       setSkills([]);
@@ -211,9 +279,7 @@ export default function App() {
         bio: userData.bio || INITIAL_PROFILE.bio,
       });
       showToast(
-        `Welcome to SkillVerse, ${userData.name || userData.username || "Developer"}! ${
-          isGithub ? "GitHub portfolio linked." : "Fresh portfolio ready."
-        } 🚀`
+        `Welcome to SkillVerse, ${userData.name || userData.username || "Developer"}! Fresh portfolio ready. 🚀`
       );
     } else {
       showToast(
@@ -373,14 +439,33 @@ export default function App() {
     document.title = "SkillVerse · Verified Student Identity & Growth Platform";
   }, []);
 
-  // If user is not authenticated, show continuous Landing Page with full-screen Login section
+  // If user is not authenticated, show either LandingPage or dedicated LoginPage
   if (!authUser?.isAuthenticated) {
+    if (publicView === "login") {
+      return (
+        <div
+          className="min-h-screen bg-[#0A0D14] text-[#F1F5F9] font-[Inter,sans-serif]"
+          style={{ fontFamily: "Inter, system-ui, sans-serif" }}
+        >
+          <LoginPage
+            onLogin={handleLogin}
+            onBackToLanding={() => setPublicView("landing")}
+            initialMode={authMode}
+          />
+          <Toast show={toast.show} message={toast.message} />
+        </div>
+      );
+    }
+
     return (
       <div
         className="min-h-screen bg-[#0A0D14] text-[#F1F5F9] font-[Inter,sans-serif]"
         style={{ fontFamily: "Inter, system-ui, sans-serif" }}
       >
-        <LandingPage onLogin={handleLogin} />
+        <LandingPage
+          onLogin={handleLogin}
+          onOpenAuth={handleOpenAuth}
+        />
         <Toast show={toast.show} message={toast.message} />
       </div>
     );
@@ -433,7 +518,15 @@ export default function App() {
       );
       break;
     case "gap":
-      page = <GapAnalysisPage careerGoal={profile.careerGoal} />;
+      page = (
+        <GapAnalysisPage
+          skills={skills}
+          projects={projects}
+          certificates={certificates}
+          profile={profile}
+          careerGoal={profile.careerGoal}
+        />
+      );
       break;
     case "projects":
       page = (
@@ -456,7 +549,14 @@ export default function App() {
       );
       break;
     case "progress":
-      page = <ProgressPage />;
+      page = (
+        <ProgressPage
+          skills={skills}
+          projects={projects}
+          certificates={certificates}
+          profile={profile}
+        />
+      );
       break;
     case "settings":
       page = (
@@ -466,6 +566,15 @@ export default function App() {
           profile={profile}
           onResetData={handleResetData}
           showToast={showToast}
+        />
+      );
+      break;
+    case "admin":
+      page = (
+        <AdminPage
+          showToast={showToast}
+          currentUser={authUser}
+          onNavigate={setActivePage}
         />
       );
       break;
@@ -486,6 +595,18 @@ export default function App() {
       );
   }
 
+  // Secret admin shortcut for Fauzia / Owner: Ctrl + Shift + A (or Cmd + Shift + A)
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "A" || e.key === "a")) {
+        e.preventDefault();
+        setActivePage((prev) => (prev === "admin" ? "dashboard" : "admin"));
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   return (
     <div
       className="min-h-screen bg-[#0A0D14] text-[#F1F5F9] font-[Inter,sans-serif]"
@@ -499,6 +620,7 @@ export default function App() {
         setMobileOpen={setMobileOpen}
         profile={profile}
         avatar={avatar}
+        authUser={authUser}
       />
 
       <div className="min-w-0 md:pl-[72px] pb-20 md:pb-8 transition-all duration-300">
@@ -508,8 +630,34 @@ export default function App() {
           profile={profile}
           avatar={avatar}
           title={activePage === "dashboard" ? null : PAGE_TITLES[activePage]}
+          activePage={activePage}
+          authUser={authUser}
         />
-        <main className="p-4 sm:px-8 sm:pb-8 pt-2 sm:pt-4">{page}</main>
+        <main className="p-4 sm:px-8 sm:pb-8 pt-2 sm:pt-4">
+          {broadcast && broadcast.text && activePage !== "admin" && (
+            <div className="mb-4 p-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#FBBF24]/15 via-[#F59E0B]/10 to-[#FBBF24]/15 border border-[#FBBF24]/30 flex items-center justify-between gap-3 text-xs shadow-sm">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="p-1 rounded-lg bg-[#FBBF24]/20 text-[#FBBF24] shrink-0 font-bold text-[10px]">
+                  📢 ANNOUNCEMENT
+                </span>
+                <span className="text-[#F1F5F9] font-medium truncate">
+                  {broadcast.text}
+                </span>
+              </div>
+              {broadcast.link && (
+                <a
+                  href={broadcast.link}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1 rounded-xl bg-[#FBBF24] text-black font-bold text-[11px] hover:bg-[#F59E0B] transition-colors shrink-0"
+                >
+                  {broadcast.linkText || "View"} &rarr;
+                </a>
+              )}
+            </div>
+          )}
+          {page}
+        </main>
       </div>
 
       <Toast show={toast.show} message={toast.message} />

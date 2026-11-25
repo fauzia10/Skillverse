@@ -5,9 +5,9 @@ import { protect } from "../middleware/auth.js";
 const router = express.Router();
 
 // GET /api/settings
-router.get("/", protect, (req, res) => {
+router.get("/", protect, async (req, res) => {
   try {
-    const settings = db.getSettings(req.user.id);
+    const settings = await db.getSettings(req.user.id);
     return res.json({
       success: true,
       settings: settings || {},
@@ -22,10 +22,10 @@ router.get("/", protect, (req, res) => {
 });
 
 // PUT /api/settings
-router.put("/", protect, (req, res) => {
+router.put("/", protect, async (req, res) => {
   try {
     const updates = req.body;
-    const updatedSettings = db.setSettings(req.user.id, updates);
+    const updatedSettings = await db.setSettings(req.user.id, updates);
     return res.json({
       success: true,
       message: "Settings updated successfully.",

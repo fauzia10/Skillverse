@@ -1,11 +1,12 @@
 /**
  * SkillVerse API Client
  * Provides full REST API communication with the Node.js / Express backend.
- * Includes automatic Bearer token injection, error handling, and offline resilience.
+ * Includes automatic Bearer token injection, Admin PIN header, error handling, and offline resilience.
  */
 
 const API_BASE = import.meta.env.VITE_API_URL || "/api";
 const TOKEN_KEY = "skillverse_jwt_token";
+const ADMIN_PIN_KEY = "skillverse_admin_pin";
 
 export function getToken() {
   try {
@@ -35,11 +36,41 @@ export function removeToken() {
   }
 }
 
+export function getAdminPin() {
+  try {
+    return localStorage.getItem(ADMIN_PIN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredAdminPin(pin) {
+  try {
+    if (pin) {
+      localStorage.setItem(ADMIN_PIN_KEY, pin);
+    } else {
+      localStorage.removeItem(ADMIN_PIN_KEY);
+    }
+  } catch (err) {
+    console.error("Failed to persist admin pin:", err);
+  }
+}
+
+export function removeAdminPin() {
+  try {
+    localStorage.removeItem(ADMIN_PIN_KEY);
+  } catch (err) {
+    console.error("Failed to remove admin pin:", err);
+  }
+}
+
 async function request(endpoint, options = {}) {
   const token = getToken();
+  const adminPin = getAdminPin();
   const headers = {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(adminPin ? { "x-admin-pin": adminPin } : {}),
     ...options.headers,
   };
 
@@ -58,15 +89,24 @@ async function request(endpoint, options = {}) {
       const error = new Error(errorMsg);
       error.status = response.status;
       error.data = data;
+      if (response.status === 404 || response.status >= 500) {
+        error.isOffline = true;
+      }
       throw error;
     }
 
     return data;
   } catch (error) {
     // If backend is unreachable or offline, rethrow with descriptive message
-    if (error.name === "TypeError" && error.message.includes("fetch")) {
+    if (
+      error.name === "TypeError" ||
+      (error.message && (error.message.includes("fetch") || error.message.includes("Failed to fetch"))) ||
+      error.status === 404 ||
+      (error.status && error.status >= 500)
+    ) {
       const offlineErr = new Error("Backend server is currently offline or unreachable.");
       offlineErr.isOffline = true;
+      offlineErr.originalError = error;
       throw offlineErr;
     }
     throw error;
@@ -205,6 +245,62 @@ export const api = {
       request("/settings", {
         method: "PUT",
         body: JSON.stringify(settings),
+      }),
+  },
+
+  // Admin Master Control Endpoints
+  admin: {
+    verifyPin: async (pin) => {
+      const res = await request("/admin/verify-pin", {
+        method: "POST",
+        body: JSON.stringify({ pin }),
+      });
+      if (res.authorized) {
+        setStoredAdminPin(pin);
+      }
+      return res;
+    },
+    getStats: () => request("/admin/stats"),
+    getUsers: () => request("/admin/users"),
+    createUser: (userData) =>
+      request("/admin/users", {
+        method: "POST",
+        body: JSON.stringify(userData),
+      }),
+    updateUser: (id, updates) =>
+      request(`/admin/users/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(updates),
+      }),
+    deleteUser: (id) =>
+      request(`/admin/users/${id}`, {
+        method: "DELETE",
+      }),
+    getProjects: () => request("/admin/projects"),
+    deleteProject: (userId, projectId) =>
+      request(`/admin/projects/${userId}/${projectId}`, {
+        method: "DELETE",
+      }),
+    getCertificates: () => request("/admin/certificates"),
+    deleteCertificate: (userId, certId) =>
+      request(`/admin/certificates/${userId}/${certId}`, {
+        method: "DELETE",
+      }),
+    getBroadcast: () => request("/admin/broadcast"),
+    setBroadcast: (data) =>
+      request("/admin/broadcast", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    getLogs: () => request("/admin/logs"),
+    updatePin: (newPin) =>
+      request("/admin/pin", {
+        method: "POST",
+        body: JSON.stringify({ newPin }),
+      }),
+    seedDemo: () =>
+      request("/admin/seed-demo", {
+        method: "POST",
       }),
   },
 };

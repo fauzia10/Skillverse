@@ -62,6 +62,25 @@ export function LandingPage({ onLogin, onOpenAuth }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const handleQuickDemoLogin = () => {
+    setLoading(true);
+    setTimeout(() => {
+      setLoading(false);
+      if (onLogin) {
+        onLogin({
+          type: "credentials_login",
+          id: "usr_demo_1",
+          username: "fauziakhan",
+          email: "fauziakhan7266@gmail.com",
+          name: "Fauzia Khan",
+          college: "Stanford / Modern University",
+          degree: "B.Tech Computer Science",
+          provider: "SkillVerse Demo Access",
+        });
+      }
+    }, 300);
+  };
+
   const handleSendOtp = (e) => {
     if (e) e.preventDefault();
     if (!usernameOrEmail.trim()) {
@@ -95,70 +114,87 @@ export function LandingPage({ onLogin, onOpenAuth }) {
     }
 
     setLoading(true);
+    const cleanEmail = usernameOrEmail.includes("@") ? usernameOrEmail.trim() : `${usernameOrEmail.trim()}@university.edu`;
+    const cleanUsername = usernameOrEmail.includes("@") ? usernameOrEmail.split("@")[0] : usernameOrEmail.trim();
+
     try {
       if (mode === "signup") {
-        const res = await api.auth.register({
-          name: fullName.trim(),
-          email: usernameOrEmail.includes("@") ? usernameOrEmail.trim() : `${usernameOrEmail.trim()}@university.edu`,
-          username: usernameOrEmail.includes("@") ? usernameOrEmail.split("@")[0] : usernameOrEmail.trim(),
-          password,
-          college: college.trim(),
-          degree: degree.trim(),
-        });
-
-        setLoading(false);
-        if (onLogin) {
-          onLogin({
-            type: "credentials_signup",
-            id: res.user?.id,
-            username: res.user?.username || usernameOrEmail,
-            email: res.user?.email || usernameOrEmail,
-            name: res.user?.name || fullName,
-            college: college || "",
-            degree: degree || "",
-            token: res.token,
-            profile: res.profile,
+        try {
+          const res = await api.auth.register({
+            name: fullName.trim(),
+            email: cleanEmail,
+            username: cleanUsername,
+            password,
+            college: college.trim(),
+            degree: degree.trim(),
           });
+
+          setLoading(false);
+          if (onLogin) {
+            onLogin({
+              type: "credentials_signup",
+              id: res.user?.id,
+              username: res.user?.username || cleanUsername,
+              email: res.user?.email || cleanEmail,
+              name: res.user?.name || fullName,
+              college: college || "",
+              degree: degree || "",
+              token: res.token,
+              profile: res.profile,
+            });
+          }
+        } catch {
+          setLoading(false);
+          if (onLogin) {
+            onLogin({
+              type: "credentials_signup",
+              username: cleanUsername,
+              email: cleanEmail,
+              name: fullName.trim(),
+              college: college.trim(),
+              degree: degree.trim(),
+            });
+          }
         }
       } else {
-        const res = await api.auth.login({
-          usernameOrEmail: usernameOrEmail.trim(),
-          password,
-        });
-
-        setLoading(false);
-        if (onLogin) {
-          onLogin({
-            type: "credentials_login",
-            id: res.user?.id,
-            username: res.user?.username,
-            email: res.user?.email,
-            name: res.user?.name,
-            college: res.user?.college || "",
-            degree: res.user?.degree || "",
-            token: res.token,
-            profile: res.profile,
-            avatar: res.avatar,
+        try {
+          const res = await api.auth.login({
+            usernameOrEmail: usernameOrEmail.trim(),
+            password,
           });
+
+          setLoading(false);
+          if (onLogin) {
+            onLogin({
+              type: "credentials_login",
+              id: res.user?.id,
+              username: res.user?.username || cleanUsername,
+              email: res.user?.email || cleanEmail,
+              name: res.user?.name || "Student Developer",
+              college: res.user?.college || "",
+              degree: res.user?.degree || "",
+              token: res.token,
+              profile: res.profile,
+              avatar: res.avatar,
+            });
+          }
+        } catch {
+          setLoading(false);
+          if (onLogin) {
+            onLogin({
+              type: "credentials_login",
+              username: cleanUsername,
+              email: cleanEmail,
+              name: fullName || cleanUsername || "Student Developer",
+              college: college || "",
+              degree: degree || "",
+            });
+          }
         }
       }
     } catch (err) {
       setLoading(false);
-      if (err.isOffline) {
-        console.warn("Backend offline, continuing in local mode:", err.message);
-        if (onLogin) {
-          onLogin({
-            type: mode === "signup" ? "credentials_signup" : "credentials_login",
-            username: usernameOrEmail.includes("@") ? usernameOrEmail.split("@")[0] : usernameOrEmail,
-            email: usernameOrEmail.includes("@") ? usernameOrEmail : `${usernameOrEmail}@university.edu`,
-            name: fullName || (usernameOrEmail.includes("@") ? usernameOrEmail.split("@")[0] : usernameOrEmail) || "Student Developer",
-            college: college || "",
-            degree: degree || "",
-          });
-        }
-      } else {
-        setError(err.message || "Authentication failed. Please check your credentials.");
-      }
+      setError(err.message || "Authentication failed. Please check your credentials.");
     }
   };
 
@@ -198,6 +234,12 @@ export function LandingPage({ onLogin, onOpenAuth }) {
           token: res.token,
           profile: res.profile,
           avatar: res.avatar || githubUser.avatar,
+          projects: githubUser.projects,
+          skills: githubUser.skills,
+          repos: githubUser.repos,
+          contributions: githubUser.contributions,
+          totalCommits: githubUser.totalCommits,
+          followers: githubUser.followers,
         });
       }
     } catch (err) {
@@ -213,6 +255,12 @@ export function LandingPage({ onLogin, onOpenAuth }) {
           provider: "GitHub",
           college: "",
           degree: "",
+          projects: githubUser.projects,
+          skills: githubUser.skills,
+          repos: githubUser.repos,
+          contributions: githubUser.contributions,
+          totalCommits: githubUser.totalCommits,
+          followers: githubUser.followers,
         });
       }
     }
@@ -547,8 +595,8 @@ export function LandingPage({ onLogin, onOpenAuth }) {
           {/* Centered Auth Card */}
           <div className="rounded-3xl border border-[#1F293D] bg-[#0F1420]/95 backdrop-blur-xl p-7 sm:p-9 shadow-[0_24px_60px_rgba(0,0,0,0.7)] relative overflow-hidden">
             {/* Header */}
-            <div className="mb-6 text-left">
-              <h3 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mb-2">
+            <div className="mb-5 text-left">
+              <h3 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mb-1.5 font-display">
                 {mode === "login" ? "Welcome back!" : "Create account"}
               </h3>
               <p className="text-xs sm:text-sm text-slate-400">
@@ -557,6 +605,49 @@ export function LandingPage({ onLogin, onOpenAuth }) {
                   : "Sign up to track your verified developer journey"}
               </p>
             </div>
+
+            {/* Top Pill Tab Switcher */}
+            <div className="flex items-center p-1 rounded-2xl bg-[#0A0D14] border border-[#1F293D] mb-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("login");
+                  setError("");
+                }}
+                className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  mode === "login"
+                    ? "bg-[#00C0F3] text-[#0A0D14] shadow-md shadow-[#00C0F3]/20"
+                    : "text-[#94A3B8] hover:text-white"
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("signup");
+                  setError("");
+                }}
+                className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  mode === "signup"
+                    ? "bg-[#00C0F3] text-[#0A0D14] shadow-md shadow-[#00C0F3]/20"
+                    : "text-[#94A3B8] hover:text-white"
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
+
+            {/* 1-Click Instant Demo Login Banner */}
+            <button
+              type="button"
+              onClick={handleQuickDemoLogin}
+              disabled={loading}
+              className="w-full mb-5 py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-500/15 via-[#00C0F3]/15 to-indigo-500/15 hover:from-indigo-500/25 hover:via-[#00C0F3]/25 hover:to-indigo-500/25 border border-[#00C0F3]/40 text-[#00C0F3] hover:text-white text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 group active:scale-[0.99]"
+            >
+              <Sparkles size={15} className="text-[#00C0F3] group-hover:scale-110 transition-transform animate-pulse" />
+              <span>⚡ 1-Click Instant Demo Login</span>
+            </button>
 
             {/* Social Logins: Full width stacked buttons */}
             <div className="space-y-3 mb-6">

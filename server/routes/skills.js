@@ -5,9 +5,9 @@ import { protect } from "../middleware/auth.js";
 const router = express.Router();
 
 // GET /api/skills
-router.get("/", protect, (req, res) => {
+router.get("/", protect, async (req, res) => {
   try {
-    const skills = db.getSkills(req.user.id);
+    const skills = await db.getSkills(req.user.id);
     return res.json({
       success: true,
       skills,
@@ -22,7 +22,7 @@ router.get("/", protect, (req, res) => {
 });
 
 // POST /api/skills
-router.post("/", protect, (req, res) => {
+router.post("/", protect, async (req, res) => {
   try {
     const skillData = req.body;
     if (!skillData.name) {
@@ -32,7 +32,7 @@ router.post("/", protect, (req, res) => {
       });
     }
 
-    const created = db.addSkill(req.user.id, skillData);
+    const created = await db.addSkill(req.user.id, skillData);
     return res.status(201).json({
       success: true,
       message: `Skill "${created.name}" added successfully.`,
@@ -48,12 +48,12 @@ router.post("/", protect, (req, res) => {
 });
 
 // PUT /api/skills/:id (Update skill or verify)
-router.put("/:id", protect, (req, res) => {
+router.put("/:id", protect, async (req, res) => {
   try {
     const { id } = req.params;
     const updates = req.body;
 
-    const updated = db.updateSkill(req.user.id, id, updates);
+    const updated = await db.updateSkill(req.user.id, id, updates);
     if (!updated) {
       return res.status(404).json({
         success: false,
@@ -76,10 +76,10 @@ router.put("/:id", protect, (req, res) => {
 });
 
 // DELETE /api/skills/:id
-router.delete("/:id", protect, (req, res) => {
+router.delete("/:id", protect, async (req, res) => {
   try {
     const { id } = req.params;
-    db.deleteSkill(req.user.id, id);
+    await db.deleteSkill(req.user.id, id);
     return res.json({
       success: true,
       message: "Skill deleted successfully.",

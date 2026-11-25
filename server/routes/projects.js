@@ -5,9 +5,9 @@ import { protect } from "../middleware/auth.js";
 const router = express.Router();
 
 // GET /api/projects
-router.get("/", protect, (req, res) => {
+router.get("/", protect, async (req, res) => {
   try {
-    const projects = db.getProjects(req.user.id);
+    const projects = await db.getProjects(req.user.id);
     return res.json({
       success: true,
       projects,
@@ -22,7 +22,7 @@ router.get("/", protect, (req, res) => {
 });
 
 // POST /api/projects
-router.post("/", protect, (req, res) => {
+router.post("/", protect, async (req, res) => {
   try {
     const projectData = req.body;
     if (!projectData.title) {
@@ -32,7 +32,7 @@ router.post("/", protect, (req, res) => {
       });
     }
 
-    const created = db.addProject(req.user.id, projectData);
+    const created = await db.addProject(req.user.id, projectData);
     return res.status(201).json({
       success: true,
       message: `Project "${created.title}" published successfully.`,
@@ -48,12 +48,12 @@ router.post("/", protect, (req, res) => {
 });
 
 // PUT /api/projects/:id
-router.put("/:id", protect, (req, res) => {
+router.put("/:id", protect, async (req, res) => {
   try {
     const { id } = req.params;
     const updates = req.body;
 
-    const updated = db.updateProject(req.user.id, id, updates);
+    const updated = await db.updateProject(req.user.id, id, updates);
     if (!updated) {
       return res.status(404).json({
         success: false,
@@ -76,10 +76,10 @@ router.put("/:id", protect, (req, res) => {
 });
 
 // DELETE /api/projects/:id
-router.delete("/:id", protect, (req, res) => {
+router.delete("/:id", protect, async (req, res) => {
   try {
     const { id } = req.params;
-    db.deleteProject(req.user.id, id);
+    await db.deleteProject(req.user.id, id);
     return res.json({
       success: true,
       message: "Project deleted successfully.",

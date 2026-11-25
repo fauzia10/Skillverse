@@ -53,7 +53,8 @@ router.post("/register", async (req, res) => {
     const cleanUsername = (username || cleanEmail.split("@")[0]).trim().toLowerCase();
 
     // Check existing
-    if (db.findUserByEmail(cleanEmail)) {
+    const existingUser = await db.findUserByEmail(cleanEmail);
+    if (existingUser) {
       return res.status(400).json({
         success: false,
         message: "An account with this email address already exists. Please sign in instead.",
@@ -63,7 +64,7 @@ router.post("/register", async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    const newUser = db.createUser({
+    const newUser = await db.createUser({
       name: name || cleanUsername,
       email: cleanEmail,
       username: cleanUsername,
@@ -74,11 +75,11 @@ router.post("/register", async (req, res) => {
     });
 
     // Initialize user profile, skills, projects, certs
-    db.setProfile(newUser.id, createInitialProfile(newUser));
-    db.setSkills(newUser.id, []);
-    db.setProjects(newUser.id, []);
-    db.setCertificates(newUser.id, []);
-    db.setSettings(newUser.id, {
+    await db.setProfile(newUser.id, createInitialProfile(newUser));
+    await db.setSkills(newUser.id, []);
+    await db.setProjects(newUser.id, []);
+    await db.setCertificates(newUser.id, []);
+    await db.setSettings(newUser.id, {
       profileVisibility: "Public",
       emailNotifications: true,
       assessmentReminders: true,
@@ -93,7 +94,7 @@ router.post("/register", async (req, res) => {
       message: "Account created successfully!",
       token,
       user: sanitizeUser(newUser),
-      profile: db.getProfile(newUser.id),
+      profile: await db.getProfile(newUser.id),
     });
   } catch (error) {
     console.error("Register error:", error);
@@ -118,9 +119,9 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    let user = db.findUserByEmail(identifier);
+    let user = await db.findUserByEmail(identifier);
     if (!user) {
-      user = db.findUserByUsername(identifier);
+      user = await db.findUserByUsername(identifier);
     }
 
     if (!user) {
@@ -139,8 +140,8 @@ router.post("/login", async (req, res) => {
     }
 
     const token = generateToken(user);
-    const profile = db.getProfile(user.id);
-    const avatar = db.getAvatar(user.id);
+    const profile = await db.getProfile(user.id);
+    const avatar = await db.getAvatar(user.id);
 
     return res.json({
       success: true,
@@ -174,12 +175,12 @@ router.post("/oauth", async (req, res) => {
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanUsername = (username || githubUsername || cleanEmail.split("@")[0]).trim().toLowerCase();
-    let user = db.findUserByEmail(cleanEmail);
+    let user = await db.findUserByEmail(cleanEmail);
 
     if (!user) {
       // Create new OAuth user
       const dummyPassword = await bcrypt.hash("OAUTH_SECRET_" + Math.random(), 8);
-      user = db.createUser({
+      user = await db.createUser({
         name: name || cleanUsername,
         email: cleanEmail,
         username: cleanUsername,
@@ -195,11 +196,11 @@ router.post("/oauth", async (req, res) => {
         initialProf.bio = bio;
       }
 
-      db.setProfile(user.id, initialProf);
-      db.setSkills(user.id, []);
-      db.setProjects(user.id, []);
-      db.setCertificates(user.id, []);
-      db.setSettings(user.id, {
+      await db.setProfile(user.id, initialProf);
+      await db.setSkills(user.id, []);
+      await db.setProjects(user.id, []);
+      await db.setCertificates(user.id, []);
+      await db.setSettings(user.id, {
         profileVisibility: "Public",
         emailNotifications: true,
         assessmentReminders: true,
@@ -207,21 +208,21 @@ router.post("/oauth", async (req, res) => {
         darkMode: true,
       });
       if (avatar) {
-        db.setAvatar(user.id, avatar);
+        await db.setAvatar(user.id, avatar);
       }
     } else {
       // Update existing OAuth user metadata if provided
-      if (avatar) db.setAvatar(user.id, avatar);
-      if (name && user.name !== name) db.updateUser(user.id, { name });
+      if (avatar) await db.setAvatar(user.id, avatar);
+      if (name && user.name !== name) await db.updateUser(user.id, { name });
       if (githubUsername) {
-        const existingProf = db.getProfile(user.id) || createInitialProfile(user);
-        db.setProfile(user.id, { ...existingProf, githubUsername });
+        const existingProf = (await db.getProfile(user.id)) || createInitialProfile(user);
+        await db.setProfile(user.id, { ...existingProf, githubUsername });
       }
     }
 
     const token = generateToken(user);
-    const profile = db.getProfile(user.id);
-    const userAvatar = db.getAvatar(user.id) || avatar;
+    const profile = await db.getProfile(user.id);
+    const userAvatar = (await db.getAvatar(user.id)) || avatar;
 
     return res.json({
       success: true,
@@ -306,10 +307,10 @@ router.post("/verify-otp", async (req, res) => {
     // OTP Verified! Remove used code
     otpStore.delete(cleanEmail);
 
-    let user = db.findUserByEmail(cleanEmail);
+    let user = await db.findUserByEmail(cleanEmail);
     if (!user) {
       const dummyPassword = await bcrypt.hash("OTP_SEC_" + Math.random(), 8);
-      user = db.createUser({
+      user = await db.createUser({
         name: name || cleanEmail.split("@")[0],
         email: cleanEmail,
         username: cleanEmail.split("@")[0],
@@ -319,11 +320,11 @@ router.post("/verify-otp", async (req, res) => {
         provider: "Email OTP Verification",
       });
 
-      db.setProfile(user.id, createInitialProfile(user));
-      db.setSkills(user.id, []);
-      db.setProjects(user.id, []);
-      db.setCertificates(user.id, []);
-      db.setSettings(user.id, {
+      await db.setProfile(user.id, createInitialProfile(user));
+      await db.setSkills(user.id, []);
+      await db.setProjects(user.id, []);
+      await db.setCertificates(user.id, []);
+      await db.setSettings(user.id, {
         profileVisibility: "Public",
         emailNotifications: true,
         assessmentReminders: true,
@@ -333,8 +334,8 @@ router.post("/verify-otp", async (req, res) => {
     }
 
     const token = generateToken(user);
-    const profile = db.getProfile(user.id);
-    const avatar = db.getAvatar(user.id);
+    const profile = await db.getProfile(user.id);
+    const avatar = await db.getAvatar(user.id);
 
     return res.json({
       success: true,

@@ -1,7 +1,17 @@
 import React from "react";
-import { Search, Mic, Command, Bell, LogOut, User, Sparkles } from "lucide-react";
+import { Search, Mic, Command, Bell, LogOut, User, Sparkles, ShieldCheck } from "lucide-react";
 
-export function Header({ title, onNavigate, onLogout, profile, avatar }) {
+export function Header({ title, onNavigate, onLogout, profile, avatar, activePage, authUser }) {
+  // Only YOU (Fauzia / admin) see the top Admin button
+  const isOwner =
+    authUser?.role === "admin" ||
+    profile?.role === "admin" ||
+    (authUser?.email && authUser.email.toLowerCase().includes("fauzia")) ||
+    (profile?.email && profile.email.toLowerCase().includes("fauzia")) ||
+    (authUser?.username && authUser.username.toLowerCase().includes("fauzia")) ||
+    (profile?.githubUsername && profile.githubUsername.toLowerCase().includes("fauzia")) ||
+    (profile?.name && profile.name.toLowerCase().includes("fauzia"));
+
   return (
     <header className="sticky top-0 z-30 bg-[#0A0D14]/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4 border-b border-[#1F293D]/60 transition-all">
       {/* Left / Title or Search Pill */}
@@ -31,8 +41,24 @@ export function Header({ title, onNavigate, onLogout, profile, avatar }) {
         )}
       </div>
 
-      {/* Right Side: Quick Action, Notifications & Sign Out */}
+      {/* Right Side: Quick Action, Admin Pill, Notifications & Sign Out */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {/* Only rendered if logged in user is Fauzia / Owner */}
+        {isOwner && (
+          <button
+            onClick={() => onNavigate("admin")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-xs ${
+              activePage === "admin"
+                ? "bg-[#FBBF24]/20 text-[#FBBF24] border-[#FBBF24]/40 shadow-sm"
+                : "bg-[#131824] hover:bg-[#FBBF24]/10 text-[#FBBF24] border-[#1F293D] hover:border-[#FBBF24]/30"
+            }`}
+            title="Open Master Admin Console"
+          >
+            <ShieldCheck size={14} className="text-[#FBBF24]" />
+            <span className="hidden sm:inline">Admin Console</span>
+          </button>
+        )}
+
         <button
           className="w-9 h-9 rounded-full bg-[#131824] border border-[#1F293D] hover:bg-[#182030] text-[#94A3B8] hover:text-[#F1F5F9] relative flex items-center justify-center shadow-sm transition-all"
           aria-label="Notifications"

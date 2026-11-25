@@ -5,10 +5,10 @@ import { protect } from "../middleware/auth.js";
 const router = express.Router();
 
 // GET /api/profile
-router.get("/", protect, (req, res) => {
+router.get("/", protect, async (req, res) => {
   try {
-    const profile = db.getProfile(req.user.id);
-    const avatar = db.getAvatar(req.user.id);
+    const profile = await db.getProfile(req.user.id);
+    const avatar = await db.getAvatar(req.user.id);
 
     return res.json({
       success: true,
@@ -25,14 +25,14 @@ router.get("/", protect, (req, res) => {
 });
 
 // PUT /api/profile
-router.put("/", protect, (req, res) => {
+router.put("/", protect, async (req, res) => {
   try {
     const updates = req.body;
-    const updatedProfile = db.setProfile(req.user.id, updates);
+    const updatedProfile = await db.setProfile(req.user.id, updates);
 
     // Also sync name/college on user record if changed
     if (updates.name || updates.college) {
-      db.updateUser(req.user.id, {
+      await db.updateUser(req.user.id, {
         ...(updates.name ? { name: updates.name } : {}),
         ...(updates.college ? { college: updates.college } : {}),
       });
@@ -53,7 +53,7 @@ router.put("/", protect, (req, res) => {
 });
 
 // PUT /api/profile/avatar
-router.put("/avatar", protect, (req, res) => {
+router.put("/avatar", protect, async (req, res) => {
   try {
     const { avatar } = req.body;
     if (!avatar) {
@@ -63,7 +63,7 @@ router.put("/avatar", protect, (req, res) => {
       });
     }
 
-    const savedAvatar = db.setAvatar(req.user.id, avatar);
+    const savedAvatar = await db.setAvatar(req.user.id, avatar);
     return res.json({
       success: true,
       message: "Avatar updated successfully.",

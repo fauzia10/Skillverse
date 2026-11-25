@@ -21,6 +21,7 @@ import {
   extractUsername,
   buildPlatformUrl,
   fetchGitHubProfile,
+  fetchGitHubFullData,
   fetchLeetCodeProfile,
   fetchCodeforcesProfile,
   fetchHackerRankProfile,
@@ -68,12 +69,13 @@ export function ProfilePage({ profile, setProfile, avatar, setAvatar, showToast 
     try {
       let updated = { ...form };
       if (platform === "github") {
-        const res = await fetchGitHubProfile(handle);
+        const res = await fetchGitHubFullData(handle);
         if (res.success) {
           updated.githubUsername = res.username;
           updated.github = res.url;
           updated.githubRepos = res.repos;
-          updated.githubContributions = res.contributions;
+          updated.githubContributions = res.totalCommits || res.contributions;
+          if (res.bio && !updated.bio) updated.bio = res.bio;
         }
       } else if (platform === "leetcode") {
         const res = await fetchLeetCodeProfile(handle);

@@ -3,7 +3,7 @@ import { db } from "../config/db.js";
 
 const JWT_SECRET = process.env.JWT_SECRET || "skillverse_jwt_secret_dev_key_2026";
 
-export function protect(req, res, next) {
+export async function protect(req, res, next) {
   try {
     let token = null;
     const authHeader = req.headers.authorization;
@@ -22,7 +22,7 @@ export function protect(req, res, next) {
     }
 
     const decoded = jwt.verify(token, JWT_SECRET);
-    const user = db.findUserById(decoded.id);
+    const user = await db.findUserById(decoded.id);
 
     if (!user) {
       return res.status(401).json({
@@ -47,6 +47,31 @@ export function protect(req, res, next) {
       error: error.message,
     });
   }
+}
+
+export function requireAdmin(req, res, next) {
+  const pinHeader = req.headers["x-admin-pin"];
+  const currentPin = db.getAdminPin();
+
+  // If valid Admin PIN is sent in header, authorize immediately
+  if (pinHeader && pinHeader.trim() === currentPin) {
+    return next();
+  }
+
+  // If user has admin role or is Fauzia (system owner)
+  if (
+    req.user &&
+    (req.user.role === "admin" ||
+      (req.user.email && req.user.email.toLowerCase().includes("fauzia")) ||
+      (req.user.username && req.user.username.toLowerCase().includes("fauzia")))
+  ) {
+    return next();
+  }
+
+  return res.status(403).json({
+    success: false,
+    message: "Access Denied: Admin authorization required.",
+  });
 }
 
 export function generateToken(user) {

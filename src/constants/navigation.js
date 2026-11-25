@@ -9,6 +9,7 @@ import {
   FileBadge,
   LineChart as LineChartIcon,
   Settings,
+  ShieldCheck,
 } from "lucide-react";
 
 export const NAV_ITEMS = [
@@ -22,6 +23,7 @@ export const NAV_ITEMS = [
   { id: "certificates", label: "Certificates", icon: FileBadge },
   { id: "progress", label: "Progress", icon: LineChartIcon },
   { id: "settings", label: "Settings", icon: Settings },
+  { id: "admin", label: "Admin Console", icon: ShieldCheck, adminOnly: true },
 ];
 
 export const PAGE_TITLES = {
@@ -35,4 +37,5 @@ export const PAGE_TITLES = {
   certificates: "Certificates",
   progress: "Progress",
   settings: "Settings",
+  admin: "SkillVerse Master Admin Console",
 };
