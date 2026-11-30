@@ -4,7 +4,6 @@ import {
   FolderKanban,
   FileBadge,
   TrendingUp,
-  ArrowRight,
 } from "lucide-react";
 import { SkillVerseLogo } from "../components/common/Logo";
 
@@ -44,20 +43,12 @@ export function LandingPage({ onOpenAuth }) {
             </a>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center">
             <button
               onClick={() => scrollToAuth("login")}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-medium text-[#94A3B8] hover:text-white hover:bg-[#131824] transition-all cursor-pointer"
+              className="inline-flex items-center px-4 py-2 rounded-xl text-xs font-semibold bg-[#00C0F3] hover:bg-[#38BDF8] text-[#0A0D14] shadow-sm transition-all active:scale-[0.98] cursor-pointer"
             >
               Sign In
-            </button>
-
-            <button
-              onClick={() => scrollToAuth("signup")}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold bg-[#00C0F3] hover:bg-[#38BDF8] text-[#0A0D14] shadow-sm transition-all active:scale-[0.98] cursor-pointer"
-            >
-              <span>Create Account</span>
-              <ArrowRight size={13} />
             </button>
           </div>
         </div>
@@ -85,17 +76,16 @@ export function LandingPage({ onOpenAuth }) {
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mt-9">
           <button
             type="button"
-            onClick={() => scrollToAuth("signup")}
+            onClick={() => scrollToAuth("login")}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-2xl text-sm font-semibold bg-[#00C0F3] hover:bg-[#38BDF8] text-[#0A0D14] shadow-[0_8px_20px_rgba(0,192,243,0.25)] hover:shadow-[0_12px_28px_rgba(0,192,243,0.35)] transition-all active:scale-[0.98] cursor-pointer"
           >
-            <span>Create Free Account</span>
-            <ArrowRight size={16} />
+            <span>Sign In to SkillVerse</span>
           </button>
 
         </div>
 
         <p className="text-[11px] text-[#64748B] mt-4">
-          Free for students and universities. Create an account to get started.
+          Sign in to manage your student developer portfolio.
         </p>
 
         {/* Platform Quick Badges */}
@@ -258,3 +248,4 @@ export function LandingPage({ onOpenAuth }) {
 }
 
 export default LandingPage;
+
