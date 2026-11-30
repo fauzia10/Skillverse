@@ -16,7 +16,9 @@ import api from "../services/api";
 
 export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
   const [mode, setMode] = useState(initialMode); // "login" | "signup"
-  const [emailMethod, setEmailMethod] = useState("code"); // "code" | "password"
+  // Lead with the immediate password flow. Email codes require a configured
+  // delivery provider and can be offered as a secondary option.
+  const [emailMethod, setEmailMethod] = useState("password"); // "code" | "password"
   const [showPassword, setShowPassword] = useState(false);
 
   // Form State
@@ -186,7 +188,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
             </h1>
             <p className="text-sm leading-6 text-[#9AA9BD]">
               {mode === "login"
-                ? "Sign in with a secure email code or your SkillVerse password."
+                ? "Use your SkillVerse password or continue with Google."
                 : "Verify your email to create a SkillVerse account."}
             </p>
           </div>
@@ -222,16 +224,16 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
             <div className="grid grid-cols-2 gap-2 p-1 mb-5 rounded-xl border border-[#26334A] bg-[#0B111D]" aria-label="Email sign-in method">
               <button
                 type="button"
-                onClick={() => { setEmailMethod("code"); setError(""); }}
-                aria-pressed={emailMethod === "code"}
-                className={`rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors ${emailMethod === "code" ? "bg-[#153448] text-[#62DDF8] border border-[#00C0F3]/30" : "text-[#94A3B8] hover:text-white"}`}
-              >Email code</button>
-              <button
-                type="button"
                 onClick={() => { setEmailMethod("password"); setError(""); }}
                 aria-pressed={emailMethod === "password"}
                 className={`rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors ${emailMethod === "password" ? "bg-[#153448] text-[#62DDF8] border border-[#00C0F3]/30" : "text-[#94A3B8] hover:text-white"}`}
               >Email + password</button>
+              <button
+                type="button"
+                onClick={() => { setEmailMethod("code"); setError(""); }}
+                aria-pressed={emailMethod === "code"}
+                className={`rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors ${emailMethod === "code" ? "bg-[#153448] text-[#62DDF8] border border-[#00C0F3]/30" : "text-[#94A3B8] hover:text-white"}`}
+              >Email code</button>
             </div>
           )}
 
@@ -358,7 +360,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
                 <div className="w-4 h-4 border-2 border-[#0A0D14] border-t-transparent rounded-full animate-spin" />
               ) : (
                 <>
-              <span>{mode === "signup" ? "Create Account" : emailMethod === "code" ? "Email me a sign-in code" : "Sign In to Dashboard"}</span>
+              <span>{mode === "signup" ? "Create Account" : emailMethod === "code" ? "Email me a sign-in code" : "Sign in securely"}</span>
                   <ArrowRight size={15} />
                 </>
               )}
@@ -383,8 +385,9 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
         <button
           type="button"
           onClick={() => {
-            setMode(mode === "login" ? "signup" : "login");
-            setEmailMethod("code");
+            const nextMode = mode === "login" ? "signup" : "login";
+            setMode(nextMode);
+            setEmailMethod(nextMode === "login" ? "password" : "code");
             setError("");
           }}
           className="font-semibold text-[#56D7F6] hover:text-white underline underline-offset-4"
@@ -394,7 +397,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
       {/* Clean Footer */}
       <footer className="w-full max-w-5xl mx-auto text-center text-[11px] text-[#64748B] z-10 flex items-center justify-center gap-2">
         <ShieldCheck size={14} className="text-emerald-400" />
-        <span>Private sign-in · Google OAuth or verified email</span>
+        <span>Google sign-in or your SkillVerse email and password</span>
       </footer>
 
       {/* OTP Modal */}
@@ -411,3 +414,4 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
 }
 
 export default LoginPage;
+
