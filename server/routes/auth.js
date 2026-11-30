@@ -418,14 +418,23 @@ router.get("/google/callback", async (req, res) => {
 // POST /api/auth/send-otp (Dispatches real email via nodemailer matching Image 2)
 router.post("/send-otp", async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email, purpose = "login" } = req.body;
     if (!email) {
       return res.status(400).json({ success: false, message: "Email is required." });
+    }
+    if (!["login", "signup"].includes(purpose)) {
+      return res.status(400).json({ success: false, message: "Invalid verification request." });
     }
 
     const cleanEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ success: false, message: "Enter a valid email address." });
+    }
+    if (purpose === "signup" && await db.findUserByEmail(cleanEmail)) {
+      return res.status(409).json({
+        success: false,
+        message: "An account with this email already exists. Please sign in instead.",
+      });
     }
     const lastSentAt = otpSendCooldowns.get(cleanEmail) || 0;
     if (Date.now() - lastSentAt < 60_000) {
@@ -436,7 +445,7 @@ router.post("/send-otp", async (req, res) => {
 
     // Send real email via nodemailer
     await sendOtpEmail(cleanEmail, code);
-    otpStore.set(cleanEmail, { code, expiresAt, attempts: 0 });
+    otpStore.set(cleanEmail, { code, expiresAt, attempts: 0, purpose });
     otpSendCooldowns.set(cleanEmail, Date.now());
 
     return res.json({
@@ -479,6 +488,12 @@ router.post("/verify-otp", async (req, res) => {
         message: "No verification code requested or code expired. Please request a new one.",
       });
     }
+    if (record.purpose && record.purpose !== purpose) {
+      return res.status(400).json({
+        success: false,
+        message: "This code was requested for a different sign-in step. Please request a new code.",
+      });
+    }
 
     if (Date.now() > record.expiresAt) {
       otpStore.delete(cleanEmail);
@@ -499,14 +514,17 @@ router.post("/verify-otp", async (req, res) => {
       });
     }
 
+    const existingUser = await db.findUserByEmail(cleanEmail);
+    if (purpose === "signup" && existingUser) {
+      otpStore.delete(cleanEmail);
+      return res.status(409).json({ success: false, message: "An account with this email already exists. Please sign in instead." });
+    }
+
     // OTP Verified! Remove used code
     otpStore.delete(cleanEmail);
 
-    let user = await db.findUserByEmail(cleanEmail);
+    let user = existingUser;
     if (purpose === "signup") {
-      if (user) {
-        return res.status(409).json({ success: false, message: "An account with this email already exists. Please sign in." });
-      }
       let username = cleanEmail.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g, "");
       if (!username) username = `student_${Date.now()}`;
       if (await db.findUserByUsername(username)) username = `${username}_${Date.now().toString(36)}`;
@@ -550,3 +568,4 @@ router.post("/verify-otp", async (req, res) => {
 });
 
 export default router;
+
