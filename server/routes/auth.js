@@ -128,8 +128,17 @@ router.post("/oauth", (req, res) => {
 });
 
 function frontendOrigin(req) {
-  const configured = (process.env.FRONTEND_URL || "").replace(/\/$/, "");
-  if (configured) return configured;
+  const configured = (process.env.FRONTEND_URL || "").trim();
+  if (configured) {
+    const url = new URL(configured);
+    if (!["http:", "https:"].includes(url.protocol)) {
+      throw new Error("FRONTEND_URL must use HTTP or HTTPS.");
+    }
+    if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
+      throw new Error("FRONTEND_URL must use HTTPS in production.");
+    }
+    return url.origin;
+  }
   const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
   const host = req.headers["x-forwarded-host"] || req.get("host");
   return `${proto}://${host}`;
@@ -137,7 +146,17 @@ function frontendOrigin(req) {
 
 function providerCallbackUrl(req, provider) {
   const envName = provider === "github" ? "GITHUB_CALLBACK_URL" : "GOOGLE_CALLBACK_URL";
-  if (process.env[envName]) return process.env[envName];
+  const configured = (process.env[envName] || "").trim();
+  if (configured) {
+    const url = new URL(configured);
+    if (!["http:", "https:"].includes(url.protocol)) {
+      throw new Error(`${envName} must use HTTP or HTTPS.`);
+    }
+    if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
+      throw new Error(`${envName} must use HTTPS in production.`);
+    }
+    return url.toString();
+  }
   return `${frontendOrigin(req)}/api/auth/${provider}/callback`;
 }
 
@@ -147,7 +166,17 @@ function redirectWithError(req, res, message) {
   return res.redirect(url.toString());
 }
 
-function missingProviderPage(provider) {
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[char]);
+}
+
+function missingProviderPage(provider, req) {
   const label = provider === "github" ? "GitHub" : "Google";
   const idName = provider === "github" ? "GITHUB_CLIENT_ID" : "GOOGLE_CLIENT_ID";
   const secretName = provider === "github" ? "GITHUB_CLIENT_SECRET" : "GOOGLE_CLIENT_SECRET";
@@ -160,9 +189,9 @@ function missingProviderPage(provider) {
 </style></head>
 <body><div class="card">
   <h1>${label} sign-in is not set up</h1>
-  <p>SkillVerse will not accept a typed ${label} username. Add <code>${idName}</code> and <code>${secretName}</code> to <code>server/.env</code>, then restart the API.</p>
-  <p>The callback URL for the ${label} app must be <code>${provider === "github" ? "http://localhost:5173/api/auth/github/callback" : "http://localhost:5173/api/auth/google/callback"}</code>.</p>
-  <p><a href="http://localhost:5173">Back to SkillVerse</a></p>
+  <p>SkillVerse will not accept a typed ${label} username. Set <code>${idName}</code> and <code>${secretName}</code> in the server environment (or Render Environment for the deployed app), then restart or redeploy.</p>
+  <p>In the provider console, register this exact callback URL: <code>${escapeHtml(providerCallbackUrl(req, provider))}</code>.</p>
+  <p><a href="/">Back to SkillVerse</a></p>
 </div></body></html>`;
 }
 
@@ -181,6 +210,7 @@ function readOAuthState(state, provider) {
 router.get("/providers", (req, res) => {
   return res.json({
     google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    googleCallbackUrl: providerCallbackUrl(req, "google"),
     github: Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET),
   });
 });
@@ -225,7 +255,7 @@ async function ensureBlankPortfolio(user, extraProfile = {}) {
 
 router.get("/github", (req, res) => {
   if (!process.env.GITHUB_CLIENT_ID || !process.env.GITHUB_CLIENT_SECRET) {
-    return res.status(503).send(missingProviderPage("github"));
+    return res.status(503).send(missingProviderPage("github", req));
   }
   const params = new URLSearchParams({
     client_id: process.env.GITHUB_CLIENT_ID,
@@ -327,7 +357,7 @@ router.get("/github/callback", async (req, res) => {
 
 router.get("/google", (req, res) => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
-    return res.status(503).send(missingProviderPage("google"));
+    return res.status(503).send(missingProviderPage("google", req));
   }
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID,
