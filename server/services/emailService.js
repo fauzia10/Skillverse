@@ -9,10 +9,22 @@ let transporter = null;
 async function getTransporter() {
   if (transporter) return transporter;
 
+  // Render Free blocks outbound SMTP (ports 25, 465, 587), which otherwise
+  // leaves Nodemailer waiting until its socket timeout. Use an HTTPS mail API
+  // such as Resend there instead.
+  if (process.env.RENDER_SERVICE_ID && !process.env.RESEND_API_KEY) {
+    const error = new Error("Email codes cannot be sent from this Render Free service through Gmail SMTP.");
+    error.publicMessage = "Render Free blocks Gmail SMTP, so the code could not be sent. Configure a Resend API key in Render, then try again.";
+    throw error;
+  }
+
   // Check if live SMTP / Gmail credentials are configured
   if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
     transporter = nodemailer.createTransport({
       service: process.env.EMAIL_SERVICE || "gmail",
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
       auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS,
@@ -28,9 +40,7 @@ async function getTransporter() {
  * Send Professional Verification Code Email matching Image 2
  */
 export async function sendOtpEmail(recipientEmail, code) {
-  const mailTransporter = await getTransporter();
-
-  const fromAddress = process.env.EMAIL_FROM || process.env.EMAIL_USER;
+  const fromAddress = process.env.EMAIL_FROM || (process.env.RESEND_API_KEY ? "onboarding@resend.dev" : process.env.EMAIL_USER);
 
   const textBody = `Your verification code is: ${code}
 
@@ -57,6 +67,31 @@ If you did not request this, ignore this email.`;
   `;
 
   try {
+    if (process.env.RESEND_API_KEY) {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: fromAddress || "onboarding@resend.dev",
+          to: [recipientEmail],
+          subject: "Your SkillVerse verification code",
+          text: textBody,
+          html: htmlBody,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) {
+        const error = new Error(`Resend rejected the request (HTTP ${response.status}).`);
+        error.publicMessage = "The email provider rejected this request. Check the Resend API key and sender address in Render.";
+        throw error;
+      }
+      return { success: true, message: `Verification code sent to ${recipientEmail}` };
+    }
+
+    const mailTransporter = await getTransporter();
     const info = await mailTransporter.sendMail({
       from: fromAddress,
       to: recipientEmail,
@@ -81,7 +116,12 @@ If you did not request this, ignore this email.`;
     };
   } catch (err) {
     console.error("Error sending verification email:", err);
-    throw new Error("Could not deliver the verification email. Please try again later.");
+    if (err.publicMessage) throw err;
+    const error = new Error("Could not deliver the verification email.");
+    error.publicMessage = err.name === "TimeoutError" || err.name === "AbortError"
+      ? "The email provider took too long to respond. Please try again in a moment."
+      : "Could not deliver the verification email. Check the email settings and try again.";
+    throw error;
   }
 }
 

@@ -445,7 +445,10 @@ router.post("/send-otp", async (req, res) => {
     });
   } catch (err) {
     console.error("send-otp error:", err);
-    return res.status(500).json({ success: false, message: "Failed to send verification email." });
+    return res.status(503).json({
+      success: false,
+      message: err.publicMessage || "Failed to send verification email. Please try again later.",
+    });
   }
 });
 
