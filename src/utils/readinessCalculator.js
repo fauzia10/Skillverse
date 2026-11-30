@@ -59,6 +59,66 @@ export const CAREER_BENCHMARKS = {
     { skill: "Power BI / Tableau", required: "Intermediate", reqVal: 2, category: "Business Intelligence" },
     { skill: "Storytelling", required: "Intermediate", reqVal: 2, category: "Communication" },
   ],
+  "Frontend Engineer": [
+    { skill: "HTML & CSS", required: "Advanced", reqVal: 3, category: "Web Fundamentals" },
+    { skill: "JavaScript / TypeScript", required: "Advanced", reqVal: 3, category: "Programming" },
+    { skill: "React / Vue", required: "Intermediate", reqVal: 2, category: "Frontend Frameworks" },
+    { skill: "Responsive Design & Accessibility", required: "Intermediate", reqVal: 2, category: "User Experience" },
+    { skill: "Frontend Testing", required: "Intermediate", reqVal: 2, category: "Quality" },
+    { skill: "Web Performance", required: "Intermediate", reqVal: 2, category: "Optimization" },
+    { skill: "Git & Collaboration", required: "Intermediate", reqVal: 2, category: "Tools" },
+  ],
+  "Backend Engineer": [
+    { skill: "Backend Programming (Node.js / Python / Java)", required: "Advanced", reqVal: 3, category: "Programming" },
+    { skill: "API Design", required: "Intermediate", reqVal: 2, category: "Services" },
+    { skill: "SQL & Database Design", required: "Intermediate", reqVal: 2, category: "Databases" },
+    { skill: "Authentication & Security", required: "Intermediate", reqVal: 2, category: "Security" },
+    { skill: "Automated Testing", required: "Intermediate", reqVal: 2, category: "Quality" },
+    { skill: "Git & Version Control", required: "Intermediate", reqVal: 2, category: "Tools" },
+    { skill: "Deployment & Monitoring", required: "Intermediate", reqVal: 2, category: "Operations" },
+  ],
+  "Cybersecurity Analyst": [
+    { skill: "Networking Fundamentals", required: "Intermediate", reqVal: 2, category: "Networking" },
+    { skill: "Linux & Command Line", required: "Intermediate", reqVal: 2, category: "Systems" },
+    { skill: "Security Monitoring (SIEM)", required: "Intermediate", reqVal: 2, category: "Monitoring" },
+    { skill: "Log Analysis", required: "Intermediate", reqVal: 2, category: "Threat Detection" },
+    { skill: "Incident Response", required: "Intermediate", reqVal: 2, category: "Operations" },
+    { skill: "Vulnerability Assessment", required: "Intermediate", reqVal: 2, category: "Risk" },
+    { skill: "Security Scripting (Python)", required: "Beginner", reqVal: 1, category: "Automation" },
+  ],
+  "Cloud Solutions Architect": [
+    { skill: "Cloud Architecture (AWS / Azure / GCP)", required: "Intermediate", reqVal: 2, category: "Cloud" },
+    { skill: "Cloud Networking", required: "Intermediate", reqVal: 2, category: "Networking" },
+    { skill: "Identity & Access Management", required: "Intermediate", reqVal: 2, category: "Security" },
+    { skill: "Secure System Design", required: "Intermediate", reqVal: 2, category: "Architecture" },
+    { skill: "Infrastructure as Code (Terraform)", required: "Intermediate", reqVal: 2, category: "Automation" },
+    { skill: "Resilience & Reliability", required: "Intermediate", reqVal: 2, category: "Operations" },
+    { skill: "Cost & Performance Optimization", required: "Intermediate", reqVal: 2, category: "Optimization" },
+  ],
+  "UI/UX Designer": [
+    { skill: "User Research", required: "Intermediate", reqVal: 2, category: "Research" },
+    { skill: "Interaction Design", required: "Intermediate", reqVal: 2, category: "Design" },
+    { skill: "Wireframing & Prototyping", required: "Intermediate", reqVal: 2, category: "Prototyping" },
+    { skill: "Usability Testing", required: "Intermediate", reqVal: 2, category: "Research" },
+    { skill: "Accessibility & Inclusive Design", required: "Intermediate", reqVal: 2, category: "Accessibility" },
+    { skill: "Visual Design", required: "Intermediate", reqVal: 2, category: "Design" },
+    { skill: "Figma", required: "Intermediate", reqVal: 2, category: "Tools" },
+    { skill: "Design Communication & Handoff", required: "Intermediate", reqVal: 2, category: "Collaboration" },
+  ],
+  "DevOps Engineer": [
+    { skill: "Linux & Scripting", required: "Intermediate", reqVal: 2, category: "Systems" },
+    { skill: "CI/CD Pipelines", required: "Intermediate", reqVal: 2, category: "Automation" },
+    { skill: "Docker & Containers", required: "Intermediate", reqVal: 2, category: "Containers" },
+    { skill: "Cloud Fundamentals (AWS / Azure / GCP)", required: "Intermediate", reqVal: 2, category: "Cloud" },
+    { skill: "Infrastructure as Code", required: "Intermediate", reqVal: 2, category: "Automation" },
+    { skill: "Monitoring & Observability", required: "Intermediate", reqVal: 2, category: "Operations" },
+    { skill: "Git & Collaboration", required: "Intermediate", reqVal: 2, category: "Tools" },
+  ],
+};
+
+// Names in the career selector that differ from older saved profile values.
+const CAREER_BENCHMARK_ALIASES = {
+  "AI/ML Engineer": "AI / Machine Learning Engineer",
 };
 
 const LEVEL_MAP = {
@@ -67,6 +127,21 @@ const LEVEL_MAP = {
   Advanced: 3,
   Master: 3,
 };
+
+const GENERIC_SKILL_TERMS = new Set([
+  "a", "an", "and", "or", "the", "of", "for", "to", "with", "in",
+  "data", "user", "web", "system", "software", "programming", "design",
+  "analysis", "analyst", "engineer", "engineering", "fundamentals",
+  "management", "basics", "modern", "cloud", "security", "tools",
+  "development", "developer", "business", "core", "introductory",
+]);
+
+const skillTerms = (value) =>
+  String(value || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9+#.]+/g, " ")
+    .split(/\s+/)
+    .filter((term) => term.length > 1 && !GENERIC_SKILL_TERMS.has(term));
 
 /**
  * Calculate the overall real-time Industry Readiness Score (0 - 100%)
@@ -180,16 +255,15 @@ export function calculateReadinessTrajectory(skills = [], projects = [], certifi
  * Compare student's current skills against target career requirements
  */
 export function calculateSkillGaps(skills = [], careerGoal = "Full Stack Engineer") {
-  const benchmarks =
-    CAREER_BENCHMARKS[careerGoal] ||
-    CAREER_BENCHMARKS["Full Stack Engineer"];
+  const benchmarkGoal = CAREER_BENCHMARK_ALIASES[careerGoal] || careerGoal;
+  const benchmarks = CAREER_BENCHMARKS[benchmarkGoal] || [];
 
   return benchmarks.map((bm) => {
-    // Find matching skill in user's skillset
-    const matched = skills.find(
-      (s) =>
-        s.name.toLowerCase().includes(bm.skill.toLowerCase().split(" ")[0]) ||
-        bm.skill.toLowerCase().includes(s.name.toLowerCase())
+    // Match on meaningful terms so a broad label like "Data" or "Cloud"
+    // cannot accidentally satisfy several different role requirements.
+    const requiredTerms = new Set(skillTerms(bm.skill));
+    const matched = skills.find((s) =>
+      skillTerms(s.name).some((term) => requiredTerms.has(term))
     );
 
     let curVal = 0;
