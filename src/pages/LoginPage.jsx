@@ -38,7 +38,11 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
     try {
       const providers = await api.auth.providers();
       if (!providers[provider]) {
-        setError(`${provider === "github" ? "GitHub" : "Google"} sign-in is not configured yet. Please use email sign-in or contact the app administrator.`);
+        const providerName = provider === "github" ? "GitHub" : "Google";
+        const setup = provider === "google" && providers.googleCallbackUrl
+          ? ` Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to the server environment, and register this exact Authorized redirect URI in Google Cloud: ${providers.googleCallbackUrl}`
+          : " Please use email sign-in or contact the app administrator.";
+        setError(`${providerName} sign-in is not configured yet.${setup}`);
         setProviderLoading("");
         return;
       }
