@@ -117,10 +117,10 @@ export const api = {
       return data;
     },
 
-    sendOtp: async (email) => {
+    sendOtp: async (email, purpose = "login") => {
       return request("/auth/send-otp", {
         method: "POST",
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, purpose }),
       });
     },
 
@@ -260,3 +260,4 @@ export const api = {
 };
 
 export default api;
+
