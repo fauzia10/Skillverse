@@ -16,6 +16,7 @@ import api from "../services/api";
 
 export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
   const [mode, setMode] = useState(initialMode); // "login" | "signup"
+  const [emailMethod, setEmailMethod] = useState("code"); // "code" | "password"
   const [showPassword, setShowPassword] = useState(false);
 
   // Form State
@@ -70,20 +71,25 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
       setError("Please enter your email address.");
       return;
     }
-    if (!password) {
+    if ((mode === "signup" || (mode === "login" && emailMethod === "password")) && !password) {
       setError("Please enter your password.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
       return;
     }
     if (mode === "signup" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usernameOrEmail.trim())) {
       setError("Enter a valid email address so we can verify it.");
       return;
     }
+    if (mode === "signup" && password.length < 8) {
+      setError("Choose a password with at least 8 characters.");
+      return;
+    }
     if (mode === "signup" && !fullName.trim()) {
       setError("Please enter your full name.");
+      return;
+    }
+
+    if (mode === "login" && emailMethod === "code") {
+      handleSendOtp();
       return;
     }
 
@@ -180,7 +186,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
             </h1>
             <p className="text-sm leading-6 text-[#9AA9BD]">
               {mode === "login"
-                ? "Choose Google or use your SkillVerse email and password."
+                ? "Sign in with a secure email code or your SkillVerse password."
                 : "Verify your email to create a SkillVerse account."}
             </p>
           </div>
@@ -211,6 +217,23 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
             <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#71819A]">or sign in with email</span>
             <div className="h-px flex-1 bg-[#26334A]" />
           </div>
+
+          {mode === "login" && (
+            <div className="grid grid-cols-2 gap-2 p-1 mb-5 rounded-xl border border-[#26334A] bg-[#0B111D]" aria-label="Email sign-in method">
+              <button
+                type="button"
+                onClick={() => { setEmailMethod("code"); setError(""); }}
+                aria-pressed={emailMethod === "code"}
+                className={`rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors ${emailMethod === "code" ? "bg-[#153448] text-[#62DDF8] border border-[#00C0F3]/30" : "text-[#94A3B8] hover:text-white"}`}
+              >Email code</button>
+              <button
+                type="button"
+                onClick={() => { setEmailMethod("password"); setError(""); }}
+                aria-pressed={emailMethod === "password"}
+                className={`rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors ${emailMethod === "password" ? "bg-[#153448] text-[#62DDF8] border border-[#00C0F3]/30" : "text-[#94A3B8] hover:text-white"}`}
+              >Email + password</button>
+            </div>
+          )}
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4 text-left">
@@ -255,7 +278,8 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
               </div>
             </div>
 
-            {/* Password */}
+            {/* Password is needed for password login and account creation only. */}
+            {(mode === "signup" || emailMethod === "password") && (
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label htmlFor="login-password" className="block text-xs font-semibold text-[#C1CDDD]">
@@ -283,6 +307,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
                 </button>
               </div>
             </div>
+            )}
 
             {/* Signup extra fields */}
             {mode === "signup" && (
@@ -314,21 +339,14 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
               </div>
             )}
 
+            {mode === "login" && emailMethod === "password" && (
             <div className="flex items-center justify-between pt-0.5">
               <div className="flex items-center gap-2 text-[11px] text-[#8494AA]">
                 <Lock size={13} className="text-emerald-300" />
-                <span>Password sign-in is protected</span>
+                <span>Use the password you set for SkillVerse</span>
               </div>
-              {mode === "login" && (
-                <button
-                  type="button"
-                  onClick={handleSendOtp}
-                  className="text-[11px] font-semibold text-[#56D7F6] hover:text-white transition-colors cursor-pointer"
-                >
-                  Use email code
-                </button>
-              )}
             </div>
+            )}
 
             {/* Submit Button */}
             <button
@@ -340,7 +358,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
                 <div className="w-4 h-4 border-2 border-[#0A0D14] border-t-transparent rounded-full animate-spin" />
               ) : (
                 <>
-                  <span>{mode === "login" ? "Sign In to Dashboard" : "Create Account"}</span>
+              <span>{mode === "signup" ? "Create Account" : emailMethod === "code" ? "Email me a sign-in code" : "Sign In to Dashboard"}</span>
                   <ArrowRight size={15} />
                 </>
               )}
@@ -351,11 +369,26 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
             <ShieldCheck size={15} className="mt-0.5 shrink-0 text-emerald-300" />
             <p className="text-[11px] leading-5 text-[#8FA0B7]">
               {mode === "login"
-                ? "Google verifies your account directly. Email sign-in checks your credentials with SkillVerse."
+                ? emailMethod === "code"
+                  ? "We’ll send a one-time code to your email. You must already have a SkillVerse account to sign in."
+                  : "Enter the password you created for SkillVerse. Your Google account password is not used here."
                 : "Email verification is required before your account is created."}
             </p>
           </div>
         </div>
+      </div>
+
+      <div className="pb-4 text-center text-xs text-[#8494AA] z-10">
+        {mode === "login" ? "New to SkillVerse?" : "Already have an account?"}{" "}
+        <button
+          type="button"
+          onClick={() => {
+            setMode(mode === "login" ? "signup" : "login");
+            setEmailMethod("code");
+            setError("");
+          }}
+          className="font-semibold text-[#56D7F6] hover:text-white underline underline-offset-4"
+        >{mode === "login" ? "Create an account" : "Sign in"}</button>
       </div>
 
       {/* Clean Footer */}

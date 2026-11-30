@@ -15,6 +15,7 @@ export function OtpVerificationModal({
   const [timer, setTimer] = useState(60);
   const [loading, setLoading] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
   const [error, setError] = useState("");
   const inputRefs = useRef([]);
 
@@ -23,11 +24,16 @@ export function OtpVerificationModal({
     if (isOpen) {
       setOtp(["", "", "", "", "", ""]);
       setError("");
-      setTimer(60);
+      setTimer(0);
+      setEmailSent(false);
       setSendingEmail(true);
 
       api.auth
         .sendOtp(email)
+        .then(() => {
+          setEmailSent(true);
+          setTimer(60);
+        })
         .catch((err) => {
           setError(err.message || "Could not send a verification code. Please try again.");
         })
@@ -102,12 +108,13 @@ export function OtpVerificationModal({
   const handleResend = async () => {
     if (timer > 0) return;
     setSendingEmail(true);
-    setTimer(60);
     setOtp(["", "", "", "", "", ""]);
     setError("");
 
     try {
       await api.auth.sendOtp(email);
+      setEmailSent(true);
+      setTimer(60);
     } catch (err) {
       setError(err.message || "Could not resend the verification code.");
     } finally {
@@ -176,11 +183,10 @@ export function OtpVerificationModal({
             <Mail size={22} />
           </div>
           <h2 className="text-xl font-bold font-display text-white">
-            Check your email
+            {sendingEmail ? "Sending your code…" : emailSent ? "Check your email" : "Could not send code"}
           </h2>
           <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-            We sent a verification code to{" "}
-            <strong className="text-indigo-400">{email}</strong>. Enter the 6-digit code below to {purpose === "signup" ? "verify your email and create your account" : "sign in"}.
+            {emailSent ? <>A sign-in code was sent to <strong className="text-indigo-400">{email}</strong>. Enter it below to {purpose === "signup" ? "verify your email and create your account" : "sign in"}.</> : sendingEmail ? <>Requesting a code for <strong className="text-indigo-400">{email}</strong>.</> : <>We couldn’t send a code to <strong className="text-indigo-400">{email}</strong>. Check the address and try again.</>}
           </p>
         </div>
 
@@ -191,7 +197,7 @@ export function OtpVerificationModal({
           <div className="flex items-center justify-between text-xs mb-1.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Verification email</span>
+              <span>{sendingEmail ? "Sending email" : emailSent ? "Email sent" : "Email not sent"}</span>
             </div>
             <span className="text-[10px] text-indigo-400 font-semibold">
               EMAIL VERIFICATION
@@ -200,12 +206,12 @@ export function OtpVerificationModal({
           <div className="text-[11px] text-slate-400 space-y-0.5 font-mono">
             <p className="text-slate-300 font-sans font-medium">A six-digit code expires in 10 minutes.</p>
             <p>
-              Your verification code is:{" "}
+              {emailSent ? "Check your inbox and spam folder for the code:" : "Code status:"}{" "}
               <span className="font-bold text-white tracking-widest text-xs px-1.5 py-0.5 rounded bg-indigo-950/80 border border-indigo-500/40">
-                Check your inbox
+                {sendingEmail ? "Sending…" : emailSent ? "Check your inbox" : "Not sent"}
               </span>
             </p>
-            <p className="text-[10px] text-slate-500 font-sans">This code expires in 10 minutes.</p>
+            {emailSent && <p className="text-[10px] text-slate-500 font-sans">This code expires in 10 minutes.</p>}
           </div>
         </div>
 
@@ -228,10 +234,11 @@ export function OtpVerificationModal({
                 inputMode="numeric"
                 maxLength={1}
                 value={digit}
+                disabled={!emailSent || sendingEmail || loading}
                 onChange={(e) => handleChange(idx, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(idx, e)}
                 onPaste={idx === 0 ? handlePaste : undefined}
-                className="w-12 h-13 sm:w-13 sm:h-14 rounded-2xl bg-[#0A0D14] border border-[#232F47] focus:border-indigo-500 focus:bg-[#151C2C] text-center text-xl font-bold font-mono text-white focus:outline-none transition-all shadow-inner"
+                className="w-12 h-13 sm:w-13 sm:h-14 rounded-2xl bg-[#0A0D14] border border-[#232F47] focus:border-indigo-500 focus:bg-[#151C2C] text-center text-xl font-bold font-mono text-white focus:outline-none transition-all shadow-inner disabled:opacity-40 disabled:cursor-not-allowed"
               />
             ))}
           </div>
@@ -239,7 +246,7 @@ export function OtpVerificationModal({
           {/* Submit Button */}
           <button
             type="button"
-            disabled={loading || otp.join("").length < 6}
+            disabled={!emailSent || sendingEmail || loading || otp.join("").length < 6}
             onClick={() => handleVerifyCode()}
             className="w-full py-3 rounded-xl font-bold text-sm bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white transition-all cursor-pointer shadow-md shadow-indigo-600/20 active:scale-[0.99] flex items-center justify-center gap-2"
           >
@@ -256,18 +263,18 @@ export function OtpVerificationModal({
 
         {/* Resend Code Footer */}
         <div className="mt-5 text-center text-xs text-slate-400 flex items-center justify-center gap-1.5">
-          <span>Didn't receive code?</span>
+          <span>{sendingEmail ? "Sending code…" : emailSent ? "Didn't receive code?" : "Need a code?"}</span>
           <button
             type="button"
             disabled={timer > 0 || sendingEmail}
             onClick={handleResend}
             className={`font-semibold cursor-pointer ${
-              timer > 0
+              timer > 0 || sendingEmail
                 ? "text-slate-600 cursor-not-allowed"
                 : "text-indigo-400 hover:text-indigo-300 hover:underline"
             }`}
           >
-            {timer > 0 ? `Resend in ${timer}s` : "Resend Code"}
+            {sendingEmail ? "Sending…" : timer > 0 ? `Resend in ${timer}s` : emailSent ? "Resend code" : "Try again"}
           </button>
         </div>
       </div>
