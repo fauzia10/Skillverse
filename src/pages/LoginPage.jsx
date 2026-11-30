@@ -11,12 +11,9 @@ import {
   Sparkles,
   CheckCircle2,
   ShieldCheck,
-  Zap,
 } from "lucide-react";
 import { GoogleIcon, GithubIcon } from "../components/common/PlatformIcons";
 import { SkillVerseLogo } from "../components/common/Logo";
-import { GoogleAuthModal } from "../components/auth/GoogleAuthModal";
-import { GithubAuthModal } from "../components/auth/GithubAuthModal";
 import { OtpVerificationModal } from "../components/auth/OtpVerificationModal";
 import api from "../services/api";
 
@@ -33,41 +30,36 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
   const [degree, setDegree] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-
-  // Modals
-  const [googleModalOpen, setGoogleModalOpen] = useState(false);
-  const [githubModalOpen, setGithubModalOpen] = useState(false);
   const [otpModalOpen, setOtpModalOpen] = useState(false);
+  const [providerLoading, setProviderLoading] = useState("");
+
+  const startProviderLogin = async (provider) => {
+    setError("");
+    setProviderLoading(provider);
+    try {
+      const providers = await api.auth.providers();
+      if (!providers[provider]) {
+        setError(`${provider === "github" ? "GitHub" : "Google"} sign-in is not configured yet. Please use email sign-in or contact the app administrator.`);
+        setProviderLoading("");
+        return;
+      }
+      window.location.assign(`/api/auth/${provider}`);
+    } catch (providerError) {
+      setError(providerError.message || "Could not connect to the sign-in service. Please try again.");
+      setProviderLoading("");
+    }
+  };
 
   useEffect(() => {
     setMode(initialMode);
     setError("");
   }, [initialMode]);
 
-  const handleQuickDemoLogin = () => {
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      if (onLogin) {
-        onLogin({
-          type: "credentials_login",
-          id: "usr_demo_1",
-          username: "fauziakhan",
-          email: "fauziakhan7266@gmail.com",
-          name: "Fauzia Khan",
-          college: "Stanford / Modern University",
-          degree: "B.Tech Computer Science",
-          provider: "SkillVerse Demo Access",
-        });
-      }
-    }, 250);
-  };
-
   const handleSendOtp = (e) => {
     if (e) e.preventDefault();
     const cleanEmail = usernameOrEmail.trim();
-    if (!cleanEmail) {
-      setError("Please enter your email address to receive a verification code.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError("Enter the account email address to receive a verification code.");
       return;
     }
     setError("");
@@ -86,209 +78,69 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
       setError("Please enter your password.");
       return;
     }
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+    if (mode === "signup" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usernameOrEmail.trim())) {
+      setError("Enter a valid email address so we can verify it.");
+      return;
+    }
     if (mode === "signup" && !fullName.trim()) {
       setError("Please enter your full name.");
+      return;
+    }
+
+    if (mode === "signup") {
+      setError("");
+      setOtpModalOpen(true);
       return;
     }
 
     setLoading(true);
 
     try {
-      if (mode === "signup") {
-        const cleanEmail = usernameOrEmail.includes("@")
-          ? usernameOrEmail.trim()
-          : `${usernameOrEmail.trim()}@university.edu`;
-        const cleanUsername = usernameOrEmail.includes("@")
-          ? usernameOrEmail.split("@")[0]
-          : usernameOrEmail.trim();
+      const res = await api.auth.login({
+        usernameOrEmail: usernameOrEmail.trim(),
+        password,
+      });
 
-        try {
-          const res = await api.auth.register({
-            name: fullName.trim(),
-            email: cleanEmail,
-            username: cleanUsername,
-            password,
-            college: college.trim(),
-            degree: degree.trim(),
-          });
-
-          setLoading(false);
-          if (onLogin) {
-            onLogin({
-              type: "credentials_signup",
-              id: res.user?.id,
-              username: res.user?.username || cleanUsername,
-              email: res.user?.email || cleanEmail,
-              name: res.user?.name || fullName,
-              college: college || "",
-              degree: degree || "",
-              token: res.token,
-              profile: res.profile,
-            });
-          }
-        } catch (apiErr) {
-          console.warn("API registration note:", apiErr.message);
-          setLoading(false);
-          if (onLogin) {
-            onLogin({
-              type: "credentials_signup",
-              username: cleanUsername,
-              email: cleanEmail,
-              name: fullName.trim(),
-              college: college.trim(),
-              degree: degree.trim(),
-            });
-          }
-        }
-      } else {
-        try {
-          const res = await api.auth.login({
-            usernameOrEmail: usernameOrEmail.trim(),
-            password,
-          });
-
-          setLoading(false);
-          if (onLogin) {
-            onLogin({
-              type: "credentials_login",
-              id: res.user?.id,
-              username: res.user?.username || usernameOrEmail,
-              email: res.user?.email || usernameOrEmail,
-              name: res.user?.name || "Student Developer",
-              college: res.user?.college || "",
-              degree: res.user?.degree || "",
-              token: res.token,
-              profile: res.profile,
-              avatar: res.avatar,
-            });
-          }
-        } catch (apiErr) {
-          console.warn("API login note:", apiErr.message);
-          setLoading(false);
-          const cleanEmail = usernameOrEmail.includes("@")
-            ? usernameOrEmail.trim()
-            : `${usernameOrEmail.trim()}@university.edu`;
-          const cleanUsername = usernameOrEmail.includes("@")
-            ? usernameOrEmail.split("@")[0]
-            : usernameOrEmail.trim();
-
-          if (onLogin) {
-            onLogin({
-              type: "credentials_login",
-              username: cleanUsername,
-              email: cleanEmail,
-              name: fullName || cleanUsername || "Student Developer",
-              college: college || "",
-              degree: degree || "",
-            });
-          }
-        }
+      if (onLogin) {
+        onLogin({
+          type: "credentials_login",
+          id: res.user?.id,
+          username: res.user?.username || usernameOrEmail,
+          email: res.user?.email || usernameOrEmail,
+          name: res.user?.name || "Student Developer",
+          college: res.user?.college || "",
+          degree: res.user?.degree || "",
+          token: res.token,
+          profile: res.profile,
+          avatar: res.avatar,
+        });
       }
     } catch (err) {
       setLoading(false);
-      setError(err.message || "Authentication failed. Please try again.");
-    }
-  };
-
-  const handleSelectGithubAccount = async (githubUser) => {
-    try {
-      const res = await api.auth.oauth({
-        email: githubUser.email,
-        name: githubUser.name,
-        username: githubUser.username,
-        githubUsername: githubUser.githubUsername,
-        avatar: githubUser.avatar,
-        bio: githubUser.bio,
-        provider: "GitHub",
-      });
-
-      if (onLogin) {
-        onLogin({
-          type: "github",
-          id: res.user?.id,
-          name: res.user?.name || githubUser.name,
-          email: res.user?.email || githubUser.email,
-          username: res.user?.username || githubUser.username,
-          githubUsername: githubUser.githubUsername || githubUser.username,
-          provider: "GitHub",
-          token: res.token,
-          profile: res.profile,
-          avatar: res.avatar || githubUser.avatar,
-          projects: githubUser.projects,
-          skills: githubUser.skills,
-          repos: githubUser.repos,
-          contributions: githubUser.contributions,
-          totalCommits: githubUser.totalCommits,
-          followers: githubUser.followers,
-        });
-      }
-    } catch {
-      if (onLogin) {
-        onLogin({
-          type: "github",
-          name: githubUser.name,
-          email: githubUser.email,
-          username: githubUser.username,
-          githubUsername: githubUser.githubUsername,
-          avatar: githubUser.avatar,
-          bio: githubUser.bio,
-          provider: "GitHub",
-          projects: githubUser.projects,
-          skills: githubUser.skills,
-          repos: githubUser.repos,
-          contributions: githubUser.contributions,
-          totalCommits: githubUser.totalCommits,
-          followers: githubUser.followers,
-        });
-      }
-    }
-  };
-
-  const handleSelectGoogleAccount = async (googleUser) => {
-    try {
-      const res = await api.auth.oauth({
-        email: googleUser.email,
-        name: googleUser.name,
-        username: googleUser.username,
-        avatar: googleUser.avatar,
-        provider: "Google Identity Services",
-      });
-      if (onLogin) {
-        onLogin({
-          type: "google",
-          id: res.user?.id,
-          name: res.user?.name || googleUser.name,
-          email: googleUser.email || googleUser.email,
-          username: googleUser.username,
-          provider: "Google Identity Services",
-          token: res.token,
-          profile: res.profile,
-          avatar: res.avatar || googleUser.avatar,
-        });
-      }
-    } catch {
-      if (onLogin) {
-        onLogin({
-          type: "google",
-          name: googleUser.name,
-          email: googleUser.email,
-          username: googleUser.username,
-          avatar: googleUser.avatar,
-          provider: "Google Identity Services",
-        });
-      }
+      setError(err.message || "Sign-in failed. Check your email and password.");
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleVerifyOtpUser = (otpUser) => {
+    if (!otpUser?.token) return;
     onLogin({
       type: mode === "signup" ? "credentials_signup" : "email_otp",
-      name: fullName || otpUser.name || "Student Developer",
+      id: otpUser.id,
+      name: fullName || otpUser.name,
       email: otpUser.email,
       username: otpUser.username,
-      college: college || "",
-      degree: degree || "",
-      provider: "Gmail Security Verification",
+      college: college || otpUser.college || "",
+      degree: degree || otpUser.degree || "",
+      provider: "Email OTP Verification",
+      token: otpUser.token,
+      profile: otpUser.profile,
+      avatar: otpUser.avatar,
     });
   };
 
@@ -365,17 +217,6 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
             </p>
           </div>
 
-          {/* Quick Demo Login Option */}
-          <button
-            type="button"
-            onClick={handleQuickDemoLogin}
-            disabled={loading}
-            className="w-full mb-4 py-2 px-3 rounded-xl bg-[#00C0F3]/10 hover:bg-[#00C0F3]/20 border border-[#00C0F3]/30 text-[#00C0F3] text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2"
-          >
-            <Zap size={14} className="text-[#00C0F3]" />
-            <span>⚡ 1-Click Instant Demo Login</span>
-          </button>
-
           {/* Error Banner */}
           {error && (
             <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs flex items-center gap-2 text-left">
@@ -387,20 +228,22 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
           <div className="grid grid-cols-2 gap-3 mb-4">
             <button
               type="button"
-              onClick={() => setGoogleModalOpen(true)}
+              onClick={() => startProviderLogin("google")}
+              disabled={Boolean(providerLoading)}
               className="py-2.5 px-3 rounded-xl bg-[#151C2C] hover:bg-[#1C263B] border border-[#2A364F] hover:border-[#4285F4]/60 text-white flex items-center justify-center gap-2 text-xs font-semibold transition-all cursor-pointer shadow-sm"
             >
               <GoogleIcon size={16} />
-              <span>Google</span>
+              <span>{providerLoading === "google" ? "Connecting…" : "Google"}</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setGithubModalOpen(true)}
+              onClick={() => startProviderLogin("github")}
+              disabled={Boolean(providerLoading)}
               className="py-2.5 px-3 rounded-xl bg-[#151C2C] hover:bg-[#1C263B] border border-[#2A364F] hover:border-slate-400 text-white flex items-center justify-center gap-2 text-xs font-semibold transition-all cursor-pointer shadow-sm"
             >
               <GithubIcon size={16} />
-              <span>GitHub</span>
+              <span>{providerLoading === "github" ? "Connecting…" : "GitHub"}</span>
             </button>
           </div>
 
@@ -442,7 +285,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
               <div className="relative">
                 <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
                 <input
-                  type="text"
+                  type={mode === "signup" ? "email" : "text"}
                   required
                   value={usernameOrEmail}
                   onChange={(e) => setUsernameOrEmail(e.target.value)}
@@ -589,30 +432,14 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
         <span>SkillVerse Verified Student Platform · 256-bit Security</span>
       </footer>
 
-      {/* Google Modal */}
-      <GoogleAuthModal
-        isOpen={googleModalOpen}
-        onClose={() => setGoogleModalOpen(false)}
-        onSelectAccount={handleSelectGoogleAccount}
-      />
-
-      {/* GitHub Modal */}
-      <GithubAuthModal
-        isOpen={githubModalOpen}
-        onClose={() => setGithubModalOpen(false)}
-        onSelectAccount={handleSelectGithubAccount}
-      />
-
       {/* OTP Modal */}
       <OtpVerificationModal
         isOpen={otpModalOpen}
         onClose={() => setOtpModalOpen(false)}
-        email={
-          usernameOrEmail.includes("@")
-            ? usernameOrEmail
-            : `${usernameOrEmail || "student"}@gmail.com`
-        }
+        email={usernameOrEmail.trim()}
         onVerify={handleVerifyOtpUser}
+        purpose={mode === "signup" ? "signup" : "login"}
+        signupData={{ name: fullName.trim(), password, college: college.trim(), degree: degree.trim() }}
       />
     </div>
   );

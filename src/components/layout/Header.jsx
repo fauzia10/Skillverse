@@ -2,15 +2,8 @@ import React from "react";
 import { Search, Mic, Command, Bell, LogOut, User, Sparkles, ShieldCheck } from "lucide-react";
 
 export function Header({ title, onNavigate, onLogout, profile, avatar, activePage, authUser }) {
-  // Only YOU (Fauzia / admin) see the top Admin button
-  const isOwner =
-    authUser?.role === "admin" ||
-    profile?.role === "admin" ||
-    (authUser?.email && authUser.email.toLowerCase().includes("fauzia")) ||
-    (profile?.email && profile.email.toLowerCase().includes("fauzia")) ||
-    (authUser?.username && authUser.username.toLowerCase().includes("fauzia")) ||
-    (profile?.githubUsername && profile.githubUsername.toLowerCase().includes("fauzia")) ||
-    (profile?.name && profile.name.toLowerCase().includes("fauzia"));
+  // The server marks only the configured owner account as admin.
+  const isOwner = authUser?.role === "admin";
 
   return (
     <header className="sticky top-0 z-30 bg-[#0A0D14]/90 backdrop-blur-md px-4 sm:px-8 py-3.5 flex items-center justify-between gap-4 border-b border-[#1F293D]/60 transition-all">

@@ -21,33 +21,7 @@ async function getTransporter() {
     return transporter;
   }
 
-  // Fallback to ethereal / testing transporter
-  try {
-    const testAccount = await nodemailer.createTestAccount();
-    transporter = nodemailer.createTransport({
-      host: "smtp.ethereal.email",
-      port: 587,
-      secure: false,
-      auth: {
-        user: testAccount.user,
-        pass: testAccount.pass,
-      },
-    });
-    return transporter;
-  } catch (err) {
-    console.warn("Could not connect to Ethereal SMTP, creating local fallback transporter:", err.message);
-    transporter = {
-      sendMail: async (mailOptions) => {
-        console.log("\n=======================================================");
-        console.log(`📧 [EMAIL SENT TO]: ${mailOptions.to}`);
-        console.log(`📌 [SUBJECT]: ${mailOptions.subject}`);
-        console.log(`📩 [BODY]:\n${mailOptions.text}`);
-        console.log("=======================================================\n");
-        return { messageId: "local_" + Date.now(), response: "250 OK" };
-      },
-    };
-    return transporter;
-  }
+  throw new Error("Email delivery is not configured. Add valid email settings before requesting a verification code.");
 }
 
 /**
@@ -56,7 +30,7 @@ async function getTransporter() {
 export async function sendOtpEmail(recipientEmail, code) {
   const mailTransporter = await getTransporter();
 
-  const fromAddress = process.env.EMAIL_FROM || "SkillVerse <skillverseofficial@gmail.com>";
+  const fromAddress = process.env.EMAIL_FROM || process.env.EMAIL_USER;
 
   const textBody = `Your verification code is: ${code}
 
@@ -93,8 +67,7 @@ If you did not request this, ignore this email.`;
 
     console.log(`\n======================================================`);
     console.log(`✉️  Verification email successfully dispatched!`);
-    console.log(`🎯 Recipient: ${recipientEmail}`);
-    console.log(`🔑 Verification Code: ${code}`);
+    console.log("✉️ Verification email dispatched.");
     if (nodemailer.getTestMessageUrl && info) {
       const previewUrl = nodemailer.getTestMessageUrl(info);
       if (previewUrl) console.log(`🔗 Ethereal Preview URL: ${previewUrl}`);
@@ -108,12 +81,7 @@ If you did not request this, ignore this email.`;
     };
   } catch (err) {
     console.error("Error sending verification email:", err);
-    // Even if remote SMTP fails, return the code so the user is never locked out in dev
-    return {
-      success: true,
-      code,
-      message: `Verification code generated for ${recipientEmail}`,
-    };
+    throw new Error("Could not deliver the verification email. Please try again later.");
   }
 }
 

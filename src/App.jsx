@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Sidebar } from "./components/layout/Sidebar";
 import { Header } from "./components/layout/Header";
 import { Toast } from "./components/common/Toast";
@@ -32,24 +32,19 @@ import {
   clearAllState,
   STORAGE_KEYS,
 } from "./utils/storage";
-import api, { getToken } from "./services/api";
+import api, { getToken, setToken } from "./services/api";
 import { fetchGitHubFullData } from "./utils/platformFetcher";
+import { consumeOAuthRedirect } from "./utils/oauthRedirect";
 
 export default function App() {
   const [activePage, setActivePage] = useState("dashboard");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [publicView, setPublicView] = useState("landing"); // "landing" | "login"
   const [authMode, setAuthMode] = useState("login"); // "login" | "signup"
+  const [authLoading, setAuthLoading] = useState(() => Boolean(getToken()));
 
   // Authentication State
-  const [authUser, setAuthUser] = useState(() =>
-    loadState("skillverse_auth_user", {
-      isAuthenticated: false,
-      username: "",
-      name: "",
-      email: "",
-    })
-  );
+  const [authUser, setAuthUser] = useState({ isAuthenticated: false });
 
   // Persistent States
   const [avatar, setAvatar] = useState(() =>
@@ -78,6 +73,39 @@ export default function App() {
   useEffect(() => {
     saveState("skillverse_auth_user", authUser);
   }, [authUser]);
+
+  // Only trust a session after the backend validates its signed token.
+  useEffect(() => {
+    if (!getToken()) {
+      setAuthLoading(false);
+      return;
+    }
+    let active = true;
+    api.auth.getMe()
+      .then((res) => {
+        if (!active) return;
+        const saved = loadState("skillverse_auth_user", {});
+        setAuthUser({
+          ...saved,
+          isAuthenticated: true,
+          id: res.user?.id,
+          username: res.user?.username,
+          name: res.user?.name,
+          email: res.user?.email,
+        });
+        if (res.profile) setProfile(res.profile);
+        if (res.avatar) setAvatar(res.avatar);
+      })
+      .catch(() => {
+        if (!active) return;
+        setToken(null);
+        setAuthUser({ isAuthenticated: false });
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     saveState(STORAGE_KEYS.AVATAR, avatar);
@@ -288,6 +316,21 @@ export default function App() {
     }
   };
 
+  const oauthApplied = useRef(false);
+  useEffect(() => {
+    if (oauthApplied.current) return;
+    const pending = consumeOAuthRedirect();
+    if (!pending) return;
+    oauthApplied.current = true;
+    if (pending.error) {
+      showToast(pending.error);
+      setPublicView("login");
+      return;
+    }
+    setToken(pending.token);
+    handleLogin(pending.login);
+  }, [handleLogin, showToast]);
+
   const handleLogout = () => {
     api.auth.logout();
     setAuthUser({ isAuthenticated: false });
@@ -439,7 +482,28 @@ export default function App() {
     document.title = "SkillVerse · Verified Student Identity & Growth Platform";
   }, []);
 
+  // Register the admin shortcut before any conditional render so hook order
+  // stays consistent while the app moves between public and authenticated views.
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "A" || e.key === "a")) {
+        e.preventDefault();
+        setActivePage((prev) => (prev === "admin" ? "dashboard" : "admin"));
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   // If user is not authenticated, show either LandingPage or dedicated LoginPage
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#090C12] text-[#94A3B8] flex items-center justify-center text-sm">
+        Checking your secure session…
+      </div>
+    );
+  }
+
   if (!authUser?.isAuthenticated) {
     if (publicView === "login") {
       return (
@@ -594,18 +658,6 @@ export default function App() {
         />
       );
   }
-
-  // Secret admin shortcut for Fauzia / Owner: Ctrl + Shift + A (or Cmd + Shift + A)
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "A" || e.key === "a")) {
-        e.preventDefault();
-        setActivePage((prev) => (prev === "admin" ? "dashboard" : "admin"));
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
 
   return (
     <div

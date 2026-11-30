@@ -39,7 +39,6 @@ const initialData = {
   avatars: {},
   broadcast: null,
   auditLogs: [],
-  adminPin: "admin2026",
 };
 
 class Database {
@@ -63,7 +62,6 @@ class Database {
           ...parsed,
           broadcast: parsed.broadcast || null,
           auditLogs: parsed.auditLogs || [],
-          adminPin: parsed.adminPin || "admin2026",
         };
       }
     } catch (err) {
@@ -152,7 +150,7 @@ class Database {
         }
         await SystemConfig.findOneAndUpdate(
           { key: "global_config" },
-          { key: "global_config", adminPin: this.data.adminPin, broadcast: this.data.broadcast },
+          { key: "global_config", broadcast: this.data.broadcast },
           { upsert: true }
         );
         console.log(`✨ [Database] Local data successfully synchronized into MongoDB!`);
@@ -195,6 +193,34 @@ class Database {
     ) || null;
   }
 
+  async findUserByGithubId(githubId) {
+    if (!githubId) return null;
+    const id = String(githubId);
+    if (this.isMongoConnected) {
+      try {
+        const user = await User.findOne({ githubId: id }).lean();
+        if (user) return user;
+      } catch (err) {
+        console.warn("Mongo findUserByGithubId fallback:", err.message);
+      }
+    }
+    return this.data.users.find((u) => String(u.githubId || "") === id) || null;
+  }
+
+  async findUserByGoogleId(googleId) {
+    if (!googleId) return null;
+    const id = String(googleId);
+    if (this.isMongoConnected) {
+      try {
+        const user = await User.findOne({ googleId: id }).lean();
+        if (user) return user;
+      } catch (err) {
+        console.warn("Mongo findUserByGoogleId fallback:", err.message);
+      }
+    }
+    return this.data.users.find((u) => String(u.googleId || "") === id) || null;
+  }
+
   async findUserById(id) {
     if (!id) return null;
     if (this.isMongoConnected) {
@@ -212,12 +238,9 @@ class Database {
     const user = {
       id: "usr_" + Date.now() + "_" + Math.random().toString(36).substr(2, 9),
       createdAt: new Date().toISOString(),
-      role: userData.role || (
-        (userData.email && userData.email.toLowerCase().includes("fauzia")) ||
-        (userData.username && userData.username.toLowerCase().includes("fauzia"))
-          ? "admin"
-          : "student"
-      ),
+      role: userData.email?.trim().toLowerCase() === process.env.ADMIN_EMAIL?.trim().toLowerCase()
+        ? "admin"
+        : "student",
       isVerified: userData.isVerified || false,
       status: "active",
       ...userData,
@@ -857,30 +880,6 @@ class Database {
     );
     this.saveLocal();
     return this.data.broadcast;
-  }
-
-  // ================= ADMIN PIN =================
-  getAdminPin() {
-    return this.data.adminPin || "admin2026";
-  }
-
-  async setAdminPin(newPin) {
-    if (this.isMongoConnected) {
-      try {
-        await SystemConfig.findOneAndUpdate(
-          { key: "global_config" },
-          { $set: { adminPin: newPin } },
-          { upsert: true }
-        );
-      } catch (err) {
-        console.warn("Mongo setAdminPin fallback:", err.message);
-      }
-    }
-
-    this.data.adminPin = newPin;
-    this.addAuditLog("ADMIN_PIN_CHANGED", "Admin Master Passcode was updated", "ADMIN");
-    this.saveLocal();
-    return true;
   }
 
   // ================= AUDIT LOGS =================

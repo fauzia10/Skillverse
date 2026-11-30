@@ -1,7 +1,10 @@
 import jwt from "jsonwebtoken";
 import { db } from "../config/db.js";
 
-const JWT_SECRET = process.env.JWT_SECRET || "skillverse_jwt_secret_dev_key_2026";
+const getJwtSecret = () => {
+  if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required to run authentication securely.");
+  return process.env.JWT_SECRET;
+};
 
 export async function protect(req, res, next) {
   try {
@@ -21,7 +24,7 @@ export async function protect(req, res, next) {
       });
     }
 
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret());
     const user = await db.findUserById(decoded.id);
 
     if (!user) {
@@ -49,22 +52,14 @@ export async function protect(req, res, next) {
   }
 }
 
+export function isOwnerAccount(user) {
+  const configuredEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+  return Boolean(configuredEmail && user?.email?.trim().toLowerCase() === configuredEmail);
+}
+
 export function requireAdmin(req, res, next) {
-  const pinHeader = req.headers["x-admin-pin"];
-  const currentPin = db.getAdminPin();
-
-  // If valid Admin PIN is sent in header, authorize immediately
-  if (pinHeader && pinHeader.trim() === currentPin) {
-    return next();
-  }
-
-  // If user has admin role or is Fauzia (system owner)
-  if (
-    req.user &&
-    (req.user.role === "admin" ||
-      (req.user.email && req.user.email.toLowerCase().includes("fauzia")) ||
-      (req.user.username && req.user.username.toLowerCase().includes("fauzia")))
-  ) {
+  // Admin access is tied to one explicitly configured, verified account.
+  if (req.user && isOwnerAccount(req.user)) {
     return next();
   }
 
@@ -80,9 +75,9 @@ export function generateToken(user) {
       id: user.id,
       email: user.email,
       username: user.username,
-      role: user.role || "student",
+      role: isOwnerAccount(user) ? "admin" : "student",
     },
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: "14d" }
   );
 }

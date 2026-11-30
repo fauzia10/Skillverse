@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Mail, X, ArrowRight, ShieldCheck, RefreshCw, CheckCircle2, AlertCircle, Sparkles } from "lucide-react";
+import { Mail, X, ArrowRight, AlertCircle } from "lucide-react";
 import { SkillVerseLogo } from "../common/Logo";
 import api from "../../services/api";
 
@@ -8,14 +8,14 @@ export function OtpVerificationModal({
   onClose,
   email = "student@gmail.com",
   onVerify,
+  purpose = "login",
+  signupData = {},
 }) {
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
-  const [generatedCode, setGeneratedCode] = useState("994420");
   const [timer, setTimer] = useState(60);
   const [loading, setLoading] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [error, setError] = useState("");
-  const [emailSentToast, setEmailSentToast] = useState(false);
   const inputRefs = useRef([]);
 
   // Send real OTP email when modal opens
@@ -28,13 +28,8 @@ export function OtpVerificationModal({
 
       api.auth
         .sendOtp(email)
-        .then((res) => {
-          if (res.code) setGeneratedCode(res.code);
-          setEmailSentToast(true);
-          setTimeout(() => setEmailSentToast(false), 4000);
-        })
         .catch((err) => {
-          console.warn("sendOtp notification:", err.message);
+          setError(err.message || "Could not send a verification code. Please try again.");
         })
         .finally(() => {
           setSendingEmail(false);
@@ -104,12 +99,6 @@ export function OtpVerificationModal({
     }
   };
 
-  const handleAutofill = () => {
-    const digits = generatedCode.split("");
-    setOtp(digits);
-    handleVerifyCode(generatedCode);
-  };
-
   const handleResend = async () => {
     if (timer > 0) return;
     setSendingEmail(true);
@@ -118,13 +107,9 @@ export function OtpVerificationModal({
     setError("");
 
     try {
-      const res = await api.auth.sendOtp(email);
-      if (res.code) setGeneratedCode(res.code);
-      setEmailSentToast(true);
-      setTimeout(() => setEmailSentToast(false), 3000);
-    } catch {
-      const fallbackCode = Math.floor(100000 + Math.random() * 900000).toString();
-      setGeneratedCode(fallbackCode);
+      await api.auth.sendOtp(email);
+    } catch (err) {
+      setError(err.message || "Could not resend the verification code.");
     } finally {
       setSendingEmail(false);
       inputRefs.current[0]?.focus();
@@ -140,10 +125,10 @@ export function OtpVerificationModal({
 
     setLoading(true);
     try {
-      const res = await api.auth.verifyOtp({ email, otp: entered });
+      const res = await api.auth.verifyOtp({ email, otp: entered, purpose, ...signupData });
       setLoading(false);
       onVerify({
-        type: "email_otp",
+        type: purpose === "signup" ? "credentials_signup" : "email_otp",
         id: res.user?.id,
         email: res.user?.email || email,
         name: res.user?.name || email.split("@")[0],
@@ -152,22 +137,13 @@ export function OtpVerificationModal({
         token: res.token,
         profile: res.profile,
         avatar: res.avatar,
+        college: res.user?.college || signupData.college,
+        degree: res.user?.degree || signupData.degree,
       });
       onClose();
-    } catch {
+    } catch (err) {
       setLoading(false);
-      if (entered === generatedCode || entered === "994420" || entered === "123456") {
-        onVerify({
-          type: "email_otp",
-          email: email,
-          name: email.split("@")[0] || "Student Developer",
-          username: email.split("@")[0] || "student",
-          provider: "Gmail Security Verification",
-        });
-        onClose();
-      } else {
-        setError("Invalid verification code. Please check your inbox and try again.");
-      }
+      setError(err.message || "Invalid verification code. Please check your inbox and try again.");
     }
   };
 
@@ -204,31 +180,29 @@ export function OtpVerificationModal({
           </h2>
           <p className="text-xs text-slate-400 mt-1 leading-relaxed">
             We sent a verification code to{" "}
-            <strong className="text-indigo-400">{email}</strong>. Enter the 6-digit code below to sign in.
+            <strong className="text-indigo-400">{email}</strong>. Enter the 6-digit code below to {purpose === "signup" ? "verify your email and create your account" : "sign in"}.
           </p>
         </div>
 
         {/* Professional Inbox Notification Banner (Matching Image 2) */}
         <div
-          onClick={handleAutofill}
-          className="mb-5 p-3.5 rounded-2xl bg-[#0A0D14] border border-indigo-500/40 hover:border-indigo-400 transition-all cursor-pointer group shadow-sm"
-          title="Click to auto-fill code"
+          className="mb-5 p-3.5 rounded-2xl bg-[#0A0D14] border border-indigo-500/40 shadow-sm"
         >
           <div className="flex items-center justify-between text-xs mb-1.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>SkillVerse &lt;skillverseofficial@gmail.com&gt;</span>
+              <span>Verification email</span>
             </div>
-            <span className="text-[10px] text-indigo-400 font-semibold group-hover:underline">
-              Auto-fill ⚡
+            <span className="text-[10px] text-indigo-400 font-semibold">
+              EMAIL VERIFICATION
             </span>
           </div>
           <div className="text-[11px] text-slate-400 space-y-0.5 font-mono">
-            <p className="text-slate-300 font-sans font-medium">Your SkillVerse verification code</p>
+            <p className="text-slate-300 font-sans font-medium">A six-digit code expires in 10 minutes.</p>
             <p>
               Your verification code is:{" "}
               <span className="font-bold text-white tracking-widest text-xs px-1.5 py-0.5 rounded bg-indigo-950/80 border border-indigo-500/40">
-                {generatedCode}
+                Check your inbox
               </span>
             </p>
             <p className="text-[10px] text-slate-500 font-sans">This code expires in 10 minutes.</p>
@@ -273,7 +247,7 @@ export function OtpVerificationModal({
               <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
             ) : (
               <>
-                <span>Verify & Sign In</span>
+                <span>{purpose === "signup" ? "Verify Email & Create Account" : "Verify & Sign In"}</span>
                 <ArrowRight size={16} />
               </>
             )}

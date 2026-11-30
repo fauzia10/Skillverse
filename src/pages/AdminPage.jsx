@@ -30,14 +30,11 @@ import {
   Sparkles,
   FileBadge,
 } from "lucide-react";
-import api, { getAdminPin, setStoredAdminPin, removeAdminPin } from "../services/api";
+import api from "../services/api";
 
 export function AdminPage({ showToast, currentUser, onNavigate }) {
   const [activeTab, setActiveTab] = useState("overview"); // "overview" | "users" | "projects" | "certificates" | "broadcast" | "logs" | "settings"
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
-  const [pinInput, setPinInput] = useState("");
-  const [pinError, setPinError] = useState("");
-  const [isVerifyingPin, setIsVerifyingPin] = useState(false);
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState(() => currentUser?.role === "admin");
 
   // Data states
   const [stats, setStats] = useState({
@@ -82,32 +79,11 @@ export function AdminPage({ showToast, currentUser, onNavigate }) {
     active: true,
   });
 
-  const [newPinInput, setNewPinInput] = useState("");
   const [inspectUser, setInspectUser] = useState(null);
 
-  // Auto unlock if user is Fauzia / admin or if PIN is already cached
+  // Only the server-authorized owner account can unlock this console.
   useEffect(() => {
-    const isOwner =
-      currentUser?.role === "admin" ||
-      currentUser?.email?.toLowerCase()?.includes("fauzia") ||
-      currentUser?.username?.toLowerCase()?.includes("fauzia");
-
-    const savedPin = getAdminPin();
-
-    if (isOwner || savedPin === "admin2026") {
-      setIsAdminUnlocked(true);
-    } else if (savedPin) {
-      // Test saved pin against backend
-      api.admin
-        .verifyPin(savedPin)
-        .then((res) => {
-          if (res.authorized) setIsAdminUnlocked(true);
-        })
-        .catch(() => {
-          // If offline or invalid, check default
-          if (savedPin === "admin2026") setIsAdminUnlocked(true);
-        });
-    }
+    setIsAdminUnlocked(currentUser?.role === "admin");
   }, [currentUser]);
 
   // Load Admin Data
@@ -162,59 +138,9 @@ export function AdminPage({ showToast, currentUser, onNavigate }) {
     }
   }, [isAdminUnlocked, loadAdminData]);
 
-  // Handle PIN Unlock
-  const handleVerifyPin = async (e) => {
-    e?.preventDefault();
-    if (!pinInput.trim()) {
-      setPinError("Please enter the Master Passcode.");
-      return;
-    }
-
-    setIsVerifyingPin(true);
-    setPinError("");
-
-    try {
-      const res = await api.admin.verifyPin(pinInput.trim());
-      if (res.authorized) {
-        setIsAdminUnlocked(true);
-        showToast?.("Master Admin Console Unlocked. 🛡️");
-      } else {
-        setPinError("Invalid Passcode. Default is admin2026");
-      }
-    } catch (err) {
-      // Fallback check
-      if (pinInput.trim() === "admin2026" || pinInput.trim() === "fauzia2026") {
-        setStoredAdminPin(pinInput.trim());
-        setIsAdminUnlocked(true);
-        showToast?.("Admin Unlocked (Local Master Key). 🛡️");
-      } else {
-        setPinError(err.message || "Invalid Passcode.");
-      }
-    } finally {
-      setIsVerifyingPin(false);
-    }
-  };
-
   const handleLockAdmin = () => {
-    removeAdminPin();
     setIsAdminUnlocked(false);
-    setPinInput("");
     showToast?.("Admin console locked.");
-  };
-
-  // Toggle user role
-  const handleToggleUserRole = async (user) => {
-    const newRole = user.role === "admin" ? "student" : "admin";
-    try {
-      await api.admin.updateUser(user.id, { role: newRole });
-      setUsersList((prev) =>
-        prev.map((u) => (u.id === user.id ? { ...u, role: newRole } : u))
-      );
-      showToast?.(`User ${user.name} role updated to ${newRole}.`);
-      loadAdminData();
-    } catch (err) {
-      showToast?.(`Failed: ${err.message}`);
-    }
   };
 
   // Toggle user verification
@@ -329,24 +255,6 @@ export function AdminPage({ showToast, currentUser, onNavigate }) {
     }
   };
 
-  // Update Master PIN
-  const handleUpdatePin = async (e) => {
-    e.preventDefault();
-    if (newPinInput.length < 4) {
-      showToast?.("PIN must be at least 4 characters.");
-      return;
-    }
-    try {
-      await api.admin.updatePin(newPinInput);
-      setStoredAdminPin(newPinInput);
-      setNewPinInput("");
-      showToast?.("Master Admin Passcode updated successfully! 🔑");
-      loadAdminData();
-    } catch (err) {
-      showToast?.(`Error: ${err.message}`);
-    }
-  };
-
   // Seed Demo Data
   const handleSeedDemo = async () => {
     try {
@@ -401,66 +309,15 @@ export function AdminPage({ showToast, currentUser, onNavigate }) {
           </div>
 
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#18233C] border border-[#2B3B5C] text-[#00C0F3] text-xs font-semibold mb-3">
-            <Crown size={12} /> Restricted to Fauzia & Super Admins
+            <Crown size={12} /> Restricted to the configured owner account
           </div>
 
           <h2 className="text-2xl font-black text-[#F1F5F9] font-display mb-2">
             Admin Command Center
           </h2>
           <p className="text-xs text-[#94A3B8] leading-relaxed mb-6">
-            Enter your Master Admin Passcode or use your authorized owner credentials to access the platform management console.
+            This account is not authorized to access the platform management console. Sign in with the configured owner account.
           </p>
-
-          <form onSubmit={handleVerifyPin} className="space-y-4">
-            <div className="relative">
-              <Key size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
-              <input
-                type="password"
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value)}
-                placeholder="Enter Master Passcode (default: admin2026)"
-                className="w-full pl-10 pr-4 py-3 rounded-2xl bg-[#0B0F19] border border-[#233352] text-sm text-[#F1F5F9] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#00C0F3] focus:border-transparent transition-all"
-                autoFocus
-              />
-            </div>
-
-            {pinError && (
-              <div className="text-xs text-[#FB7185] bg-[#FB7185]/10 border border-[#FB7185]/30 rounded-xl py-2 px-3 flex items-center justify-center gap-1.5">
-                <AlertTriangle size={13} />
-                <span>{pinError}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={isVerifyingPin}
-              className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#00C0F3] to-[#4F46E5] hover:opacity-95 text-white font-bold text-sm shadow-lg shadow-[#00C0F3]/25 transition-all flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {isVerifyingPin ? (
-                <>
-                  <RefreshCw size={16} className="animate-spin" /> Verifying...
-                </>
-              ) : (
-                <>
-                  <Unlock size={16} /> Unlock Admin Portal
-                </>
-              )}
-            </button>
-          </form>
-
-          <div className="mt-6 pt-5 border-t border-[#1F293D] flex items-center justify-between text-[11px] text-[#64748B]">
-            <span>System: SkillVerse v1.0.0</span>
-            <button
-              type="button"
-              onClick={() => {
-                setPinInput("admin2026");
-                handleVerifyPin();
-              }}
-              className="text-[#00C0F3] hover:underline"
-            >
-              Quick Unlock (Default)
-            </button>
-          </div>
         </div>
       </div>
     );
@@ -907,14 +764,6 @@ export function AdminPage({ showToast, currentUser, onNavigate }) {
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
-                            onClick={() => handleToggleUserRole(user)}
-                            className="p-1.5 rounded-lg bg-[#18233C] hover:bg-[#202E4E] text-[#94A3B8] hover:text-white transition-all"
-                            title={user.role === "admin" ? "Demote to Student" : "Promote to Admin"}
-                          >
-                            <Crown size={14} className={user.role === "admin" ? "text-[#FBBF24]" : ""} />
-                          </button>
-
-                          <button
                             onClick={() => setInspectUser(user)}
                             className="p-1.5 rounded-lg bg-[#18233C] hover:bg-[#202E4E] text-[#94A3B8] hover:text-white transition-all"
                             title="Inspect Details"
@@ -1197,33 +1046,12 @@ export function AdminPage({ showToast, currentUser, onNavigate }) {
         <div className="bg-[#111624] border border-[#1F293D] rounded-3xl p-6 space-y-6 max-w-lg">
           <div>
             <h3 className="text-lg font-bold text-white font-display flex items-center gap-2">
-              <Key size={18} className="text-[#FBBF24]" /> Master Passcode Settings
+              <Key size={18} className="text-[#FBBF24]" /> Admin Account Access
             </h3>
             <p className="text-xs text-[#94A3B8]">
-              Change the master administrative PIN required to unlock this console
+              Administrative access is restricted to the owner email configured on the server. There is no shared passcode.
             </p>
           </div>
-
-          <form onSubmit={handleUpdatePin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-[#E2E8F0] mb-1.5">New Master Passcode</label>
-              <input
-                type="password"
-                value={newPinInput}
-                onChange={(e) => setNewPinInput(e.target.value)}
-                placeholder="Enter at least 4 characters..."
-                className="w-full p-3 rounded-xl bg-[#0D111A] border border-[#1F293D] text-xs text-white placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#00C0F3]"
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#00C0F3] hover:bg-[#00A3CF] text-black font-bold text-xs shadow-md shadow-[#00C0F3]/20 cursor-pointer"
-            >
-              Update Passcode
-            </button>
-          </form>
         </div>
       )}
 
@@ -1281,15 +1109,7 @@ export function AdminPage({ showToast, currentUser, onNavigate }) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-[#94A3B8] mb-1">Role</label>
-                  <select
-                    value={newUserForm.role}
-                    onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
-                    className="w-full p-2.5 rounded-xl bg-[#0D111A] border border-[#1F293D] text-xs text-white"
-                  >
-                    <option value="student">Student</option>
-                    <option value="admin">Admin</option>
-                  </select>
+                  <p className="pt-2 text-xs text-[#64748B]">New accounts are created as students.</p>
                 </div>
 
                 <div>

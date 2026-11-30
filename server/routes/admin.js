@@ -1,39 +1,13 @@
 import express from "express";
 import bcrypt from "bcryptjs";
 import { db } from "../config/db.js";
-import { protect, requireAdmin } from "../middleware/auth.js";
+import { protect, requireAdmin, isOwnerAccount } from "../middleware/auth.js";
 
 const router = express.Router();
 
-// Optional protect middleware wrapper so requests with Admin PIN header can also authenticate
 const adminAuth = (req, res, next) => {
-  const pinHeader = req.headers["x-admin-pin"];
-  const currentPin = db.getAdminPin();
-  if (pinHeader && pinHeader.trim() === currentPin) {
-    return next();
-  }
   return protect(req, res, () => requireAdmin(req, res, next));
 };
-
-// POST /api/admin/verify-pin
-// Check if an entered PIN is valid
-router.post("/verify-pin", async (req, res) => {
-  const { pin } = req.body;
-  const currentPin = db.getAdminPin();
-  if (pin && pin.trim() === currentPin) {
-    await db.addAuditLog("ADMIN_PIN_VERIFIED", "Admin Master Passcode verified successfully", "MASTER_PIN");
-    return res.json({
-      success: true,
-      message: "Admin Passcode verified.",
-      authorized: true,
-    });
-  }
-  return res.status(401).json({
-    success: false,
-    message: "Incorrect Admin Master Passcode.",
-    authorized: false,
-  });
-});
 
 // GET /api/admin/stats
 // Platform aggregated stats and system metrics
@@ -54,7 +28,10 @@ router.get("/stats", adminAuth, async (req, res) => {
 // Get all registered users with metadata
 router.get("/users", adminAuth, async (req, res) => {
   try {
-    const users = await db.getAllUsers();
+    const users = (await db.getAllUsers()).map((user) => ({
+      ...user,
+      role: isOwnerAccount(user) ? "admin" : "student",
+    }));
     return res.json({
       success: true,
       users,
@@ -69,7 +46,7 @@ router.get("/users", adminAuth, async (req, res) => {
 // Create new student or admin account directly
 router.post("/users", adminAuth, async (req, res) => {
   try {
-    const { name, email, password, role, college, degree, bio } = req.body;
+    const { name, email, password, college, degree, bio } = req.body;
     if (!email) {
       return res.status(400).json({ success: false, message: "Email is required." });
     }
@@ -87,7 +64,7 @@ router.post("/users", adminAuth, async (req, res) => {
       email: cleanEmail,
       username: cleanEmail.split("@")[0],
       password: hashedPassword,
-      role: role || "student",
+      role: "student",
       college: college || "",
       degree: degree || "",
       provider: "Admin Created",
@@ -137,7 +114,15 @@ router.put("/users/:id", adminAuth, async (req, res) => {
       return res.status(404).json({ success: false, message: "User not found." });
     }
 
-    const updatedUser = await db.updateUser(id, updates);
+    if (updates.role === "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Admin privileges are reserved for the configured owner account.",
+      });
+    }
+    const safeUpdates = { ...updates };
+    delete safeUpdates.role;
+    const updatedUser = await db.updateUser(id, safeUpdates);
     if (updates.name || updates.bio || updates.college || updates.degree) {
       const existingProfile = (await db.getProfile(id)) || {};
       await db.setProfile(id, { ...existingProfile, ...updates });
@@ -270,20 +255,6 @@ router.get("/logs", adminAuth, async (req, res) => {
   try {
     const logs = await db.getAuditLogs(100);
     return res.json({ success: true, logs });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-// POST /api/admin/pin
-router.post("/pin", adminAuth, async (req, res) => {
-  try {
-    const { newPin } = req.body;
-    if (!newPin || newPin.trim().length < 4) {
-      return res.status(400).json({ success: false, message: "PIN must be at least 4 characters." });
-    }
-    await db.setAdminPin(newPin.trim());
-    return res.json({ success: true, message: "Admin Master Passcode updated successfully!" });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

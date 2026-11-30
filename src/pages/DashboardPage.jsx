@@ -57,6 +57,7 @@ export function DashboardPage({
 }) {
   const [skillModal, setSkillModal] = useState(false);
   const [autoFetchOpen, setAutoFetchOpen] = useState(false);
+  const verifiedCount = skills.filter((skill) => skill.verified).length;
 
   // Dynamically calculate live Readiness metrics from live data
   const readiness = useMemo(

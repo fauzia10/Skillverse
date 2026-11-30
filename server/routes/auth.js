@@ -1,16 +1,24 @@
 import express from "express";
 import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import { randomInt } from "node:crypto";
 import { db } from "../config/db.js";
-import { protect, generateToken } from "../middleware/auth.js";
+import { protect, generateToken, isOwnerAccount } from "../middleware/auth.js";
 import { sendOtpEmail } from "../services/emailService.js";
+
+const getJwtSecret = () => {
+  if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required to run authentication securely.");
+  return process.env.JWT_SECRET;
+};
 
 const router = express.Router();
 const otpStore = new Map();
+const otpSendCooldowns = new Map();
 
 // Helper to sanitize user object for client response
 function sanitizeUser(user) {
   const { password, ...safeUser } = user;
-  return safeUser;
+  return { ...safeUser, role: isOwnerAccount(user) ? "admin" : "student" };
 }
 
 // Default initial profile for new registrations
@@ -38,72 +46,11 @@ const createInitialProfile = (userData) => ({
 });
 
 // POST /api/auth/register
-router.post("/register", async (req, res) => {
-  try {
-    const { name, email, password, username, college, degree } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide an email and password.",
-      });
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanUsername = (username || cleanEmail.split("@")[0]).trim().toLowerCase();
-
-    // Check existing
-    const existingUser = await db.findUserByEmail(cleanEmail);
-    if (existingUser) {
-      return res.status(400).json({
-        success: false,
-        message: "An account with this email address already exists. Please sign in instead.",
-      });
-    }
-
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-
-    const newUser = await db.createUser({
-      name: name || cleanUsername,
-      email: cleanEmail,
-      username: cleanUsername,
-      password: hashedPassword,
-      college: college || "",
-      degree: degree || "",
-      provider: "SkillVerse Credentials",
-    });
-
-    // Initialize user profile, skills, projects, certs
-    await db.setProfile(newUser.id, createInitialProfile(newUser));
-    await db.setSkills(newUser.id, []);
-    await db.setProjects(newUser.id, []);
-    await db.setCertificates(newUser.id, []);
-    await db.setSettings(newUser.id, {
-      profileVisibility: "Public",
-      emailNotifications: true,
-      assessmentReminders: true,
-      githubAutoSync: true,
-      darkMode: true,
-    });
-
-    const token = generateToken(newUser);
-
-    return res.status(201).json({
-      success: true,
-      message: "Account created successfully!",
-      token,
-      user: sanitizeUser(newUser),
-      profile: await db.getProfile(newUser.id),
-    });
-  } catch (error) {
-    console.error("Register error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Server error during registration.",
-      error: error.message,
-    });
-  }
+router.post("/register", (req, res) => {
+  return res.status(403).json({
+    success: false,
+    message: "Email verification is required. Request a verification code and complete sign-up through the verification step.",
+  });
 });
 
 // POST /api/auth/login
@@ -161,84 +108,310 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// POST /api/auth/oauth (Google / GitHub OAuth simulation & account linker)
-router.post("/oauth", async (req, res) => {
-  try {
-    const { email, name, username, provider = "Google", avatar, githubUsername, bio } = req.body;
+router.get("/me", protect, async (req, res) => {
+  const user = await db.findUserById(req.user.id);
+  if (!user) return res.status(401).json({ success: false, message: "Account no longer exists." });
+  return res.json({
+    success: true,
+    user: sanitizeUser(user),
+    profile: await db.getProfile(user.id),
+    avatar: await db.getAvatar(user.id),
+  });
+});
 
-    if (!email) {
-      return res.status(400).json({
-        success: false,
-        message: "Email is required for OAuth login.",
-      });
+// Typed social logins are not accepted. GitHub and Google must redirect through their own login.
+router.post("/oauth", (req, res) => {
+  return res.status(400).json({
+    success: false,
+    message: "Social sign-in has to be confirmed by GitHub or Google. A typed username is not a login.",
+  });
+});
+
+function frontendOrigin(req) {
+  const configured = (process.env.FRONTEND_URL || "").replace(/\/$/, "");
+  if (configured) return configured;
+  const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
+  const host = req.headers["x-forwarded-host"] || req.get("host");
+  return `${proto}://${host}`;
+}
+
+function providerCallbackUrl(req, provider) {
+  const envName = provider === "github" ? "GITHUB_CALLBACK_URL" : "GOOGLE_CALLBACK_URL";
+  if (process.env[envName]) return process.env[envName];
+  return `${frontendOrigin(req)}/api/auth/${provider}/callback`;
+}
+
+function redirectWithError(req, res, message) {
+  const url = new URL(`${frontendOrigin(req)}/`);
+  url.searchParams.set("oauth_error", message);
+  return res.redirect(url.toString());
+}
+
+function missingProviderPage(provider) {
+  const label = provider === "github" ? "GitHub" : "Google";
+  const idName = provider === "github" ? "GITHUB_CLIENT_ID" : "GOOGLE_CLIENT_ID";
+  const secretName = provider === "github" ? "GITHUB_CLIENT_SECRET" : "GOOGLE_CLIENT_SECRET";
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>${label} sign-in</title>
+<style>
+  body { font-family: Segoe UI, sans-serif; background:#0B0F17; color:#E2E8F0; display:flex; min-height:100vh; align-items:center; justify-content:center; margin:0; padding:24px; }
+  .card { max-width:520px; background:#151C2C; border:1px solid #1E293B; border-radius:16px; padding:28px; }
+  a { color:#38BDF8; }
+</style></head>
+<body><div class="card">
+  <h1>${label} sign-in is not set up</h1>
+  <p>SkillVerse will not accept a typed ${label} username. Add <code>${idName}</code> and <code>${secretName}</code> to <code>server/.env</code>, then restart the API.</p>
+  <p>The callback URL for the ${label} app must be <code>${provider === "github" ? "http://localhost:5173/api/auth/github/callback" : "http://localhost:5173/api/auth/google/callback"}</code>.</p>
+  <p><a href="http://localhost:5173">Back to SkillVerse</a></p>
+</div></body></html>`;
+}
+
+function signOAuthState(provider) {
+  return jwt.sign({ purpose: `${provider}_oauth` }, getJwtSecret(), { expiresIn: "10m" });
+}
+
+function readOAuthState(state, provider) {
+  const decoded = jwt.verify(state, getJwtSecret());
+  if (!decoded || decoded.purpose !== `${provider}_oauth`) {
+    throw new Error("Invalid sign-in state");
+  }
+  return decoded;
+}
+
+router.get("/providers", (req, res) => {
+  return res.json({
+    google: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    github: Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET),
+  });
+});
+
+async function finishProviderLogin(req, res, user, avatar) {
+  const token = generateToken(user);
+  const profile = await db.getProfile(user.id);
+  const safe = {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    username: user.username,
+    role: isOwnerAccount(user) ? "admin" : "student",
+    githubUsername: user.githubUsername || profile?.githubUsername || "",
+    avatar: avatar || (await db.getAvatar(user.id)) || "",
+    bio: profile?.bio || "",
+    profile,
+  };
+  const url = new URL(`${frontendOrigin(req)}/`);
+  url.hash = `provider=${encodeURIComponent(user.provider === "GitHub" ? "github" : "google")}&token=${encodeURIComponent(token)}&user=${encodeURIComponent(JSON.stringify(safe))}`;
+  return res.redirect(url.toString());
+}
+
+async function ensureBlankPortfolio(user, extraProfile = {}) {
+  const existing = await db.getProfile(user.id);
+  if (!existing) {
+    await db.setProfile(user.id, { ...createInitialProfile(user), ...extraProfile });
+    await db.setSkills(user.id, []);
+    await db.setProjects(user.id, []);
+    await db.setCertificates(user.id, []);
+    await db.setSettings(user.id, {
+      profileVisibility: "Public",
+      emailNotifications: true,
+      assessmentReminders: true,
+      githubAutoSync: true,
+      darkMode: true,
+    });
+  } else if (Object.keys(extraProfile).length) {
+    await db.setProfile(user.id, { ...existing, ...extraProfile });
+  }
+}
+
+router.get("/github", (req, res) => {
+  if (!process.env.GITHUB_CLIENT_ID || !process.env.GITHUB_CLIENT_SECRET) {
+    return res.status(503).send(missingProviderPage("github"));
+  }
+  const params = new URLSearchParams({
+    client_id: process.env.GITHUB_CLIENT_ID,
+    redirect_uri: providerCallbackUrl(req, "github"),
+    scope: "read:user user:email",
+    state: signOAuthState("github"),
+    allow_signup: "true",
+  });
+  return res.redirect(`https://github.com/login/oauth/authorize?${params.toString()}`);
+});
+
+router.get("/github/callback", async (req, res) => {
+  try {
+    const { code, state } = req.query;
+    if (!code || !state) {
+      return redirectWithError(req, res, "GitHub did not finish sign-in. Try again.");
+    }
+    readOAuthState(String(state), "github");
+
+    const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": "SkillVerse",
+      },
+      body: JSON.stringify({
+        client_id: process.env.GITHUB_CLIENT_ID,
+        client_secret: process.env.GITHUB_CLIENT_SECRET,
+        code,
+        redirect_uri: providerCallbackUrl(req, "github"),
+      }),
+    });
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) {
+      return redirectWithError(req, res, "GitHub rejected this sign-in. Check the app callback URL and try again.");
     }
 
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanUsername = (username || githubUsername || cleanEmail.split("@")[0]).trim().toLowerCase();
-    let user = await db.findUserByEmail(cleanEmail);
+    const ghHeaders = {
+      Authorization: `Bearer ${tokenData.access_token}`,
+      Accept: "application/vnd.github+json",
+      "User-Agent": "SkillVerse",
+    };
+    const ghRes = await fetch("https://api.github.com/user", { headers: ghHeaders });
+    const ghUser = await ghRes.json();
+    if (!ghRes.ok || !ghUser?.id || !ghUser?.login) {
+      return redirectWithError(req, res, "GitHub did not return a verified account.");
+    }
+
+    const emailsRes = await fetch("https://api.github.com/user/emails", { headers: ghHeaders });
+    const emails = emailsRes.ok ? await emailsRes.json() : [];
+    const verified = Array.isArray(emails)
+      ? emails.find((item) => item.primary && item.verified) || emails.find((item) => item.verified)
+      : null;
+    const email = (verified?.email || ghUser.email || `${ghUser.login}@users.noreply.github.com`).toLowerCase();
+
+    let user = await db.findUserByGithubId(ghUser.id);
+    if (!user) user = await db.findUserByEmail(email);
 
     if (!user) {
-      // Create new OAuth user
-      const dummyPassword = await bcrypt.hash("OAUTH_SECRET_" + Math.random(), 8);
+      let username = String(ghUser.login).toLowerCase();
+      const taken = await db.findUserByUsername(username);
+      if (taken) username = `${username}_${ghUser.id}`;
+      const dummyPassword = await bcrypt.hash(`github_${ghUser.id}_${Math.random()}`, 8);
       user = await db.createUser({
-        name: name || cleanUsername,
-        email: cleanEmail,
-        username: cleanUsername,
+        name: ghUser.name || ghUser.login,
+        email,
+        username,
         password: dummyPassword,
-        provider,
+        provider: "GitHub",
+        githubId: String(ghUser.id),
+        githubUsername: ghUser.login,
+        isVerified: true,
       });
-
-      const initialProf = createInitialProfile(user);
-      if (githubUsername || provider === "GitHub") {
-        initialProf.githubUsername = githubUsername || cleanUsername;
-      }
-      if (bio) {
-        initialProf.bio = bio;
-      }
-
-      await db.setProfile(user.id, initialProf);
-      await db.setSkills(user.id, []);
-      await db.setProjects(user.id, []);
-      await db.setCertificates(user.id, []);
-      await db.setSettings(user.id, {
-        profileVisibility: "Public",
-        emailNotifications: true,
-        assessmentReminders: true,
-        githubAutoSync: true,
-        darkMode: true,
-      });
-      if (avatar) {
-        await db.setAvatar(user.id, avatar);
-      }
     } else {
-      // Update existing OAuth user metadata if provided
-      if (avatar) await db.setAvatar(user.id, avatar);
-      if (name && user.name !== name) await db.updateUser(user.id, { name });
-      if (githubUsername) {
-        const existingProf = (await db.getProfile(user.id)) || createInitialProfile(user);
-        await db.setProfile(user.id, { ...existingProf, githubUsername });
-      }
+      user = (await db.updateUser(user.id, {
+        githubId: String(ghUser.id),
+        githubUsername: ghUser.login,
+        provider: user.provider || "GitHub",
+        name: user.name || ghUser.name || ghUser.login,
+      })) || user;
     }
 
-    const token = generateToken(user);
-    const profile = await db.getProfile(user.id);
-    const userAvatar = (await db.getAvatar(user.id)) || avatar;
+    await ensureBlankPortfolio(user, {
+      name: ghUser.name || user.name,
+      email,
+      githubUsername: ghUser.login,
+      github: `https://github.com/${ghUser.login}`,
+      bio: ghUser.bio || undefined,
+    });
+    if (ghUser.avatar_url) await db.setAvatar(user.id, ghUser.avatar_url);
 
-    return res.json({
-      success: true,
-      message: `Authenticated via ${provider}`,
-      token,
-      user: sanitizeUser(user),
-      profile,
-      avatar: userAvatar,
-    });
+    return finishProviderLogin(req, res, { ...user, provider: "GitHub", githubUsername: ghUser.login }, ghUser.avatar_url);
   } catch (error) {
-    console.error("OAuth error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "OAuth processing failed.",
-      error: error.message,
+    console.error("GitHub callback error:", error);
+    return redirectWithError(req, res, "GitHub sign-in failed. Please try again.");
+  }
+});
+
+router.get("/google", (req, res) => {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    return res.status(503).send(missingProviderPage("google"));
+  }
+  const params = new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID,
+    redirect_uri: providerCallbackUrl(req, "google"),
+    response_type: "code",
+    scope: "openid email profile",
+    state: signOAuthState("google"),
+    prompt: "select_account",
+  });
+  return res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+router.get("/google/callback", async (req, res) => {
+  try {
+    const { code, state } = req.query;
+    if (!code || !state) {
+      return redirectWithError(req, res, "Google did not finish sign-in. Try again.");
+    }
+    readOAuthState(String(state), "google");
+
+    const body = new URLSearchParams({
+      code: String(code),
+      client_id: process.env.GOOGLE_CLIENT_ID,
+      client_secret: process.env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: providerCallbackUrl(req, "google"),
+      grant_type: "authorization_code",
     });
+    const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.access_token) {
+      return redirectWithError(req, res, "Google rejected this sign-in. Check the app callback URL and try again.");
+    }
+
+    const profileRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    const googleUser = await profileRes.json();
+    if (!profileRes.ok || !googleUser?.sub || !googleUser?.email || googleUser.email_verified === false) {
+      return redirectWithError(req, res, "Google did not return a verified email for this account.");
+    }
+
+    const email = String(googleUser.email).toLowerCase();
+    let user = await db.findUserByGoogleId(googleUser.sub);
+    if (!user) user = await db.findUserByEmail(email);
+
+    if (!user) {
+      let username = email.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g, "");
+      if (!username) username = `google_${googleUser.sub}`;
+      const taken = await db.findUserByUsername(username);
+      if (taken) username = `${username}_${String(googleUser.sub).slice(-6)}`;
+      const dummyPassword = await bcrypt.hash(`google_${googleUser.sub}_${Math.random()}`, 8);
+      user = await db.createUser({
+        name: googleUser.name || username,
+        email,
+        username,
+        password: dummyPassword,
+        provider: "Google",
+        googleId: String(googleUser.sub),
+        isVerified: true,
+      });
+    } else {
+      user = (await db.updateUser(user.id, {
+        googleId: String(googleUser.sub),
+        provider: user.provider || "Google",
+        name: user.name || googleUser.name || user.name,
+      })) || user;
+    }
+
+    await ensureBlankPortfolio(user, { name: googleUser.name || user.name, email });
+    if (googleUser.picture) await db.setAvatar(user.id, googleUser.picture);
+
+    return finishProviderLogin(
+      req,
+      res,
+      { ...user, provider: "Google" },
+      googleUser.picture
+    );
+  } catch (error) {
+    console.error("Google callback error:", error);
+    return redirectWithError(req, res, "Google sign-in failed. Please try again.");
   }
 });
 
@@ -251,18 +424,24 @@ router.post("/send-otp", async (req, res) => {
     }
 
     const cleanEmail = email.trim().toLowerCase();
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ success: false, message: "Enter a valid email address." });
+    }
+    const lastSentAt = otpSendCooldowns.get(cleanEmail) || 0;
+    if (Date.now() - lastSentAt < 60_000) {
+      return res.status(429).json({ success: false, message: "Please wait before requesting another code." });
+    }
+    const code = randomInt(100000, 1_000_000).toString();
     const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes expiry
-
-    otpStore.set(cleanEmail, { code, expiresAt });
 
     // Send real email via nodemailer
     await sendOtpEmail(cleanEmail, code);
+    otpStore.set(cleanEmail, { code, expiresAt, attempts: 0 });
+    otpSendCooldowns.set(cleanEmail, Date.now());
 
     return res.json({
       success: true,
       message: `Verification code sent to ${cleanEmail}`,
-      code: process.env.NODE_ENV === "development" ? code : undefined,
     });
   } catch (err) {
     console.error("send-otp error:", err);
@@ -273,13 +452,22 @@ router.post("/send-otp", async (req, res) => {
 // POST /api/auth/verify-otp
 router.post("/verify-otp", async (req, res) => {
   try {
-    const { email, otp, name, college, degree } = req.body;
+    const { email, otp, name, college, degree, password, purpose = "login" } = req.body;
     if (!email || !otp) {
       return res.status(400).json({ success: false, message: "Email and verification code are required." });
     }
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanOtp = otp.toString().trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || !/^\d{6}$/.test(cleanOtp)) {
+      return res.status(400).json({ success: false, message: "Enter a valid email and 6-digit code." });
+    }
+    if (!["login", "signup"].includes(purpose)) {
+      return res.status(400).json({ success: false, message: "Invalid verification request." });
+    }
+    if (purpose === "signup" && (!name?.trim() || !password || String(password).length < 8)) {
+      return res.status(400).json({ success: false, message: "Name and a password of at least 8 characters are required." });
+    }
 
     const record = otpStore.get(cleanEmail);
     if (!record) {
@@ -297,10 +485,14 @@ router.post("/verify-otp", async (req, res) => {
       });
     }
 
-    if (record.code !== cleanOtp && cleanOtp !== "994420") {
+    if (record.code !== cleanOtp) {
+      record.attempts += 1;
+      if (record.attempts >= 5) otpStore.delete(cleanEmail);
       return res.status(400).json({
         success: false,
-        message: "Invalid verification code. Please check your inbox.",
+        message: record.attempts >= 5
+          ? "Too many incorrect attempts. Request a new code."
+          : "Invalid verification code. Please check your inbox.",
       });
     }
 
@@ -308,16 +500,17 @@ router.post("/verify-otp", async (req, res) => {
     otpStore.delete(cleanEmail);
 
     let user = await db.findUserByEmail(cleanEmail);
-    if (!user) {
-      const dummyPassword = await bcrypt.hash("OTP_SEC_" + Math.random(), 8);
+    if (purpose === "signup") {
+      if (user) {
+        return res.status(409).json({ success: false, message: "An account with this email already exists. Please sign in." });
+      }
+      let username = cleanEmail.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g, "");
+      if (!username) username = `student_${Date.now()}`;
+      if (await db.findUserByUsername(username)) username = `${username}_${Date.now().toString(36)}`;
+      const hashedPassword = await bcrypt.hash(password, 10);
       user = await db.createUser({
-        name: name || cleanEmail.split("@")[0],
-        email: cleanEmail,
-        username: cleanEmail.split("@")[0],
-        password: dummyPassword,
-        college: college || "",
-        degree: degree || "",
-        provider: "Email OTP Verification",
+        name: name.trim(), email: cleanEmail, username, password: hashedPassword,
+        college: college || "", degree: degree || "", provider: "SkillVerse Credentials", isVerified: true,
       });
 
       await db.setProfile(user.id, createInitialProfile(user));
@@ -331,6 +524,8 @@ router.post("/verify-otp", async (req, res) => {
         githubAutoSync: true,
         darkMode: true,
       });
+    } else if (!user) {
+      return res.status(401).json({ success: false, message: "No account exists for this email. Create an account first." });
     }
 
     const token = generateToken(user);

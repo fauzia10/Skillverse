@@ -13,6 +13,9 @@ const UserSchema = new mongoose.Schema(
     college: { type: String, default: "" },
     degree: { type: String, default: "" },
     provider: { type: String, default: "SkillVerse Credentials" },
+    githubId: { type: String, default: "", index: true },
+    githubUsername: { type: String, default: "" },
+    googleId: { type: String, default: "" },
   },
   { timestamps: true }
 );

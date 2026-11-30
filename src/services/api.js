@@ -6,7 +6,6 @@
 
 const API_BASE = import.meta.env.VITE_API_URL || "/api";
 const TOKEN_KEY = "skillverse_jwt_token";
-const ADMIN_PIN_KEY = "skillverse_admin_pin";
 
 export function getToken() {
   try {
@@ -36,41 +35,11 @@ export function removeToken() {
   }
 }
 
-export function getAdminPin() {
-  try {
-    return localStorage.getItem(ADMIN_PIN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setStoredAdminPin(pin) {
-  try {
-    if (pin) {
-      localStorage.setItem(ADMIN_PIN_KEY, pin);
-    } else {
-      localStorage.removeItem(ADMIN_PIN_KEY);
-    }
-  } catch (err) {
-    console.error("Failed to persist admin pin:", err);
-  }
-}
-
-export function removeAdminPin() {
-  try {
-    localStorage.removeItem(ADMIN_PIN_KEY);
-  } catch (err) {
-    console.error("Failed to remove admin pin:", err);
-  }
-}
-
 async function request(endpoint, options = {}) {
   const token = getToken();
-  const adminPin = getAdminPin();
   const headers = {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(adminPin ? { "x-admin-pin": adminPin } : {}),
     ...options.headers,
   };
 
@@ -101,8 +70,7 @@ async function request(endpoint, options = {}) {
     if (
       error.name === "TypeError" ||
       (error.message && (error.message.includes("fetch") || error.message.includes("Failed to fetch"))) ||
-      error.status === 404 ||
-      (error.status && error.status >= 500)
+      error.status === 404
     ) {
       const offlineErr = new Error("Backend server is currently offline or unreachable.");
       offlineErr.isOffline = true;
@@ -121,6 +89,7 @@ export const api = {
 
   // Auth Endpoints
   auth: {
+    providers: () => request("/auth/providers"),
     register: async (userData) => {
       const data = await request("/auth/register", {
         method: "POST",
@@ -250,16 +219,6 @@ export const api = {
 
   // Admin Master Control Endpoints
   admin: {
-    verifyPin: async (pin) => {
-      const res = await request("/admin/verify-pin", {
-        method: "POST",
-        body: JSON.stringify({ pin }),
-      });
-      if (res.authorized) {
-        setStoredAdminPin(pin);
-      }
-      return res;
-    },
     getStats: () => request("/admin/stats"),
     getUsers: () => request("/admin/users"),
     createUser: (userData) =>
@@ -293,11 +252,6 @@ export const api = {
         body: JSON.stringify(data),
       }),
     getLogs: () => request("/admin/logs"),
-    updatePin: (newPin) =>
-      request("/admin/pin", {
-        method: "POST",
-        body: JSON.stringify({ newPin }),
-      }),
     seedDemo: () =>
       request("/admin/seed-demo", {
         method: "POST",

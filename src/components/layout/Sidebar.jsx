@@ -39,15 +39,8 @@ export function Sidebar({
     admin: true,
   });
 
-  // Strict check: Only YOU (Fauzia / admin role) see the Admin Console
-  const isOwnerAdmin =
-    authUser?.role === "admin" ||
-    profile?.role === "admin" ||
-    (authUser?.email && authUser.email.toLowerCase().includes("fauzia")) ||
-    (profile?.email && profile.email.toLowerCase().includes("fauzia")) ||
-    (authUser?.username && authUser.username.toLowerCase().includes("fauzia")) ||
-    (profile?.githubUsername && profile.githubUsername.toLowerCase().includes("fauzia")) ||
-    (profile?.name && profile.name.toLowerCase().includes("fauzia"));
+  // The server marks only the configured owner account as admin.
+  const isOwnerAdmin = authUser?.role === "admin";
 
   const toggleSection = (section) => {
     setOpenSections((prev) => ({ ...prev, [section]: !prev[section] }));

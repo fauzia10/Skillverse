@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -13,6 +14,13 @@ dotenv.config({
   path: path.join(__dirname, ".env"),
   override: true
 });
+dotenv.config({
+  path: path.join(__dirname, ".env.local"),
+  override: true,
+});
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  throw new Error("Set a private JWT_SECRET of at least 32 characters in server/.env before starting SkillVerse.");
+}
 
 // Import Routes
 import authRoutes from "./routes/auth.js";
@@ -22,6 +30,7 @@ import projectRoutes from "./routes/projects.js";
 import certificateRoutes from "./routes/certificates.js";
 import settingsRoutes from "./routes/settings.js";
 import adminRoutes from "./routes/admin.js";
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 import { connectDB, db } from "./config/db.js";
 
 const app = express();
