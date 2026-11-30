@@ -7,12 +7,9 @@ import {
   ArrowLeft,
   ArrowRight,
   User,
-  GraduationCap,
-  Sparkles,
-  CheckCircle2,
   ShieldCheck,
 } from "lucide-react";
-import { GoogleIcon, GithubIcon } from "../components/common/PlatformIcons";
+import { GoogleIcon } from "../components/common/PlatformIcons";
 import { SkillVerseLogo } from "../components/common/Logo";
 import { OtpVerificationModal } from "../components/auth/OtpVerificationModal";
 import api from "../services/api";
@@ -20,7 +17,6 @@ import api from "../services/api";
 export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
   const [mode, setMode] = useState(initialMode); // "login" | "signup"
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
 
   // Form State
   const [usernameOrEmail, setUsernameOrEmail] = useState("");
@@ -71,7 +67,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
     setError("");
 
     if (!usernameOrEmail.trim()) {
-      setError("Please enter your email or username.");
+      setError("Please enter your email address.");
       return;
     }
     if (!password) {
@@ -170,50 +166,22 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
       </header>
 
       {/* Centered Modern Login / Sign Up Card */}
-      <div className="w-full max-w-[440px] mx-auto my-auto py-6 z-10">
-        <div className="bg-[#0F1420] border border-[#1E293B] rounded-3xl p-6 sm:p-8 shadow-2xl transition-all">
-          
-          {/* Top Pill Tab Switcher */}
-          <div className="flex items-center p-1 rounded-2xl bg-[#0A0D14] border border-[#1F293D] mb-6">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("login");
-                setError("");
-              }}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                mode === "login"
-                  ? "bg-[#00C0F3] text-[#0A0D14] shadow-md shadow-[#00C0F3]/20"
-                  : "text-[#94A3B8] hover:text-white"
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signup");
-                setError("");
-              }}
-              className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                mode === "signup"
-                  ? "bg-[#00C0F3] text-[#0A0D14] shadow-md shadow-[#00C0F3]/20"
-                  : "text-[#94A3B8] hover:text-white"
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
+      <div className="w-full max-w-[460px] mx-auto my-auto py-8 z-10">
+        <div className="relative overflow-hidden bg-[#0F1420]/95 border border-[#26334A] rounded-[28px] p-6 sm:p-9 shadow-[0_28px_90px_rgba(0,0,0,0.55)] transition-all">
+          <div className="absolute -top-24 -right-20 h-52 w-52 rounded-full bg-[#00C0F3]/10 blur-3xl pointer-events-none" />
 
-          {/* Clean Card Title */}
-          <div className="mb-5 text-left">
-            <h1 className="text-2xl font-black tracking-tight text-white mb-1 font-display">
-              {mode === "login" ? "Welcome Back" : "Join SkillVerse"}
+          <div className="relative mb-7 text-left">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/[0.07] px-3 py-1.5 text-[11px] font-semibold text-emerald-300 mb-5">
+              <ShieldCheck size={14} />
+              <span>Secure sign-in</span>
+            </div>
+            <h1 className="text-3xl font-black tracking-tight text-white mb-2 font-display">
+              {mode === "login" ? "Sign in to SkillVerse" : "Create your account"}
             </h1>
-            <p className="text-xs text-[#94A3B8]">
+            <p className="text-sm leading-6 text-[#9AA9BD]">
               {mode === "login"
-                ? "Enter your credentials to access your verified portfolio"
-                : "Create your student identity and start building your proof ledger"}
+                ? "Choose Google or use your SkillVerse email and password."
+                : "Verify your email to create a SkillVerse account."}
             </p>
           </div>
 
@@ -224,54 +192,44 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
             </div>
           )}
 
-          {/* Social Logins */}
-          <div className="grid grid-cols-2 gap-3 mb-4">
+          {/* Supported identity provider: real Google OAuth redirect */}
+          <div className="relative">
             <button
               type="button"
               onClick={() => startProviderLogin("google")}
               disabled={Boolean(providerLoading)}
-              className="py-2.5 px-3 rounded-xl bg-[#151C2C] hover:bg-[#1C263B] border border-[#2A364F] hover:border-[#4285F4]/60 text-white flex items-center justify-center gap-2 text-xs font-semibold transition-all cursor-pointer shadow-sm"
+              className="w-full min-h-12 py-3 px-4 rounded-xl bg-white hover:bg-slate-100 border border-white text-[#172033] flex items-center justify-center gap-3 text-sm font-semibold transition-all cursor-pointer shadow-[0_8px_24px_rgba(0,0,0,0.2)] disabled:opacity-60 disabled:cursor-wait"
+              aria-label="Continue with Google"
             >
-              <GoogleIcon size={16} />
-              <span>{providerLoading === "google" ? "Connecting…" : "Google"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => startProviderLogin("github")}
-              disabled={Boolean(providerLoading)}
-              className="py-2.5 px-3 rounded-xl bg-[#151C2C] hover:bg-[#1C263B] border border-[#2A364F] hover:border-slate-400 text-white flex items-center justify-center gap-2 text-xs font-semibold transition-all cursor-pointer shadow-sm"
-            >
-              <GithubIcon size={16} />
-              <span>{providerLoading === "github" ? "Connecting…" : "GitHub"}</span>
+              <GoogleIcon size={18} />
+              <span>{providerLoading === "google" ? "Connecting securely…" : "Continue with Google"}</span>
             </button>
           </div>
 
-          {/* Divider */}
-          <div className="relative my-4 text-center">
-            <div className="absolute inset-0 flex items-center border-t border-[#1F293D]" />
-            <span className="relative px-3 text-[10px] font-bold tracking-wider uppercase bg-[#0F1420] text-[#64748B]">
-              OR WITH EMAIL
-            </span>
+          <div className="flex items-center gap-3 my-6">
+            <div className="h-px flex-1 bg-[#26334A]" />
+            <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#71819A]">or sign in with email</span>
+            <div className="h-px flex-1 bg-[#26334A]" />
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-3.5 text-left">
+          <form onSubmit={handleSubmit} className="space-y-4 text-left">
             {/* Full Name in Signup */}
             {mode === "signup" && (
               <div>
-                <label className="block text-[11px] font-bold text-[#94A3B8] mb-1">
+                <label htmlFor="login-full-name" className="block text-xs font-semibold text-[#C1CDDD] mb-2">
                   FULL NAME
                 </label>
                 <div className="relative">
                   <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
                   <input
                     type="text"
+                    id="login-full-name"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Fauzia Khan"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none transition-colors"
+                    className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#0B111D] border border-[#2A364F] focus:border-[#00C0F3] focus:ring-2 focus:ring-[#00C0F3]/15 text-sm text-white placeholder-[#64748B] focus:outline-none transition-colors"
                   />
                 </div>
               </div>
@@ -279,18 +237,20 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
 
             {/* Email / Username */}
             <div>
-              <label className="block text-[11px] font-bold text-[#94A3B8] mb-1">
-                {mode === "signup" ? "EMAIL ADDRESS" : "EMAIL OR USERNAME"}
+              <label htmlFor="login-email" className="block text-xs font-semibold text-[#C1CDDD] mb-2">
+                EMAIL ADDRESS
               </label>
               <div className="relative">
                 <Mail size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
                 <input
-                  type={mode === "signup" ? "email" : "text"}
+                  type="email"
+                  id="login-email"
                   required
+                  autoComplete="email"
                   value={usernameOrEmail}
                   onChange={(e) => setUsernameOrEmail(e.target.value)}
                   placeholder="student@university.edu"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none transition-colors"
+                  className="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#0B111D] border border-[#2A364F] focus:border-[#00C0F3] focus:ring-2 focus:ring-[#00C0F3]/15 text-sm text-white placeholder-[#64748B] focus:outline-none transition-colors"
                 />
               </div>
             </div>
@@ -298,28 +258,21 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
             {/* Password */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-bold text-[#94A3B8]">
+                <label htmlFor="login-password" className="block text-xs font-semibold text-[#C1CDDD]">
                   PASSWORD
                 </label>
-                {mode === "login" && (
-                  <button
-                    type="button"
-                    onClick={handleSendOtp}
-                    className="text-[11px] text-[#00C0F3] hover:underline cursor-pointer"
-                  >
-                    Email OTP Code
-                  </button>
-                )}
               </div>
               <div className="relative">
                 <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B]" />
                 <input
                   type={showPassword ? "text" : "password"}
+                  id="login-password"
                   required
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none transition-colors"
+                  className="w-full pl-10 pr-10 py-3 rounded-xl bg-[#0B111D] border border-[#2A364F] focus:border-[#00C0F3] focus:ring-2 focus:ring-[#00C0F3]/15 text-sm text-white placeholder-[#64748B] focus:outline-none transition-colors"
                 />
                 <button
                   type="button"
@@ -343,7 +296,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
                     value={college}
                     onChange={(e) => setCollege(e.target.value)}
                     placeholder="e.g. Stanford / IIT"
-                    className="w-full px-3 py-2 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#0B111D] border border-[#2A364F] focus:border-[#00C0F3] text-sm text-white placeholder-[#64748B] focus:outline-none"
                   />
                 </div>
                 <div>
@@ -355,30 +308,33 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
                     value={degree}
                     onChange={(e) => setDegree(e.target.value)}
                     placeholder="e.g. B.Tech CS"
-                    className="w-full px-3 py-2 rounded-xl bg-[#151C2C] border border-[#2A364F] focus:border-[#00C0F3] text-xs text-white placeholder-[#64748B] focus:outline-none"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#0B111D] border border-[#2A364F] focus:border-[#00C0F3] text-sm text-white placeholder-[#64748B] focus:outline-none"
                   />
                 </div>
               </div>
             )}
 
-            {/* Remember Me */}
-            <div className="flex items-center justify-between text-xs pt-0.5">
-              <label className="flex items-center gap-2 cursor-pointer text-[#94A3B8] hover:text-white select-none">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-3.5 h-3.5 rounded bg-[#151C2C] border-[#2A364F] text-[#00C0F3] focus:ring-0 cursor-pointer"
-                />
-                <span className="text-[11px]">Remember me</span>
-              </label>
+            <div className="flex items-center justify-between pt-0.5">
+              <div className="flex items-center gap-2 text-[11px] text-[#8494AA]">
+                <Lock size={13} className="text-emerald-300" />
+                <span>Password sign-in is protected</span>
+              </div>
+              {mode === "login" && (
+                <button
+                  type="button"
+                  onClick={handleSendOtp}
+                  className="text-[11px] font-semibold text-[#56D7F6] hover:text-white transition-colors cursor-pointer"
+                >
+                  Use email code
+                </button>
+              )}
             </div>
 
             {/* Submit Button */}
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-xl font-bold text-xs bg-[#00C0F3] hover:bg-[#38BDF8] text-[#0A0D14] transition-all cursor-pointer shadow-md shadow-[#00C0F3]/25 flex items-center justify-center gap-2 mt-2"
+              className="w-full min-h-12 py-3 rounded-xl font-bold text-sm bg-[#00C0F3] hover:bg-[#38BDF8] text-[#07111A] transition-all cursor-pointer shadow-md shadow-[#00C0F3]/20 flex items-center justify-center gap-2 mt-2 disabled:opacity-60 disabled:cursor-wait"
             >
               {loading ? (
                 <div className="w-4 h-4 border-2 border-[#0A0D14] border-t-transparent rounded-full animate-spin" />
@@ -391,37 +347,13 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
             </button>
           </form>
 
-          {/* Toggle between Login and Signup */}
-          <div className="mt-5 text-center text-xs text-[#94A3B8]">
-            {mode === "login" ? (
-              <p>
-                Don't have an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("signup");
-                    setError("");
-                  }}
-                  className="font-bold text-[#00C0F3] hover:underline cursor-pointer"
-                >
-                  Create one now
-                </button>
-              </p>
-            ) : (
-              <p>
-                Already registered?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("login");
-                    setError("");
-                  }}
-                  className="font-bold text-[#00C0F3] hover:underline cursor-pointer"
-                >
-                  Sign in here
-                </button>
-              </p>
-            )}
+          <div className="mt-5 rounded-xl border border-[#26334A] bg-[#0B111D]/80 px-3.5 py-3 flex items-start gap-2.5 text-left">
+            <ShieldCheck size={15} className="mt-0.5 shrink-0 text-emerald-300" />
+            <p className="text-[11px] leading-5 text-[#8FA0B7]">
+              {mode === "login"
+                ? "Google verifies your account directly. Email sign-in checks your credentials with SkillVerse."
+                : "Email verification is required before your account is created."}
+            </p>
           </div>
         </div>
       </div>
@@ -429,7 +361,7 @@ export function LoginPage({ onLogin, onBackToLanding, initialMode = "login" }) {
       {/* Clean Footer */}
       <footer className="w-full max-w-5xl mx-auto text-center text-[11px] text-[#64748B] z-10 flex items-center justify-center gap-2">
         <ShieldCheck size={14} className="text-emerald-400" />
-        <span>SkillVerse Verified Student Platform · 256-bit Security</span>
+        <span>Private sign-in · Google OAuth or verified email</span>
       </footer>
 
       {/* OTP Modal */}
