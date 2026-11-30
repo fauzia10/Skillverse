@@ -12,9 +12,9 @@ async function getTransporter() {
   // Render Free blocks outbound SMTP (ports 25, 465, 587), which otherwise
   // leaves Nodemailer waiting until its socket timeout. Use an HTTPS mail API
   // such as Resend there instead.
-  if (process.env.RENDER_SERVICE_ID && !process.env.RESEND_API_KEY) {
-    const error = new Error("Email codes cannot be sent from this Render Free service through Gmail SMTP.");
-    error.publicMessage = "Render Free blocks Gmail SMTP, so the code could not be sent. Configure a Resend API key in Render, then try again.";
+  if (process.env.RENDER === "true" && !process.env.RESEND_API_KEY) {
+    const error = new Error("Email codes cannot be sent from this Render service through Gmail SMTP.");
+    error.publicMessage = "This Render service cannot send email through Gmail SMTP. Add a Resend API key in Render, then try again.";
     throw error;
   }
 
