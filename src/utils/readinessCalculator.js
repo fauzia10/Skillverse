@@ -47,6 +47,18 @@ export const CAREER_BENCHMARKS = {
     { skill: "Git & Collaboration", required: "Intermediate", reqVal: 2, category: "DevOps" },
     { skill: "Full Stack Framework", required: "Intermediate", reqVal: 2, category: "Engineering" },
   ],
+  // Starter benchmark based on Google Data Analytics and Microsoft Power BI
+  // Data Analyst skill outlines. Employers may expect different tool choices.
+  "Data Analyst": [
+    { skill: "SQL", required: "Intermediate", reqVal: 2, category: "Querying & Databases" },
+    { skill: "Excel / Google Sheets", required: "Intermediate", reqVal: 2, category: "Spreadsheets" },
+    { skill: "Python", required: "Intermediate", reqVal: 2, category: "Programming" },
+    { skill: "Statistics", required: "Intermediate", reqVal: 2, category: "Analysis" },
+    { skill: "Cleaning & Preparation", required: "Intermediate", reqVal: 2, category: "Data Preparation" },
+    { skill: "Visualization & Reporting", required: "Intermediate", reqVal: 2, category: "Communication" },
+    { skill: "Power BI / Tableau", required: "Intermediate", reqVal: 2, category: "Business Intelligence" },
+    { skill: "Storytelling", required: "Intermediate", reqVal: 2, category: "Communication" },
+  ],
 };
 
 const LEVEL_MAP = {
@@ -222,3 +234,4 @@ export function calculateSkillGaps(skills = [], careerGoal = "Full Stack Enginee
     };
   });
 }
+
