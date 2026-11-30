@@ -2,6 +2,7 @@ import dns from "node:dns";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import fs from "node:fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -10,6 +11,7 @@ import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const frontendDistPath = path.resolve(__dirname, "../dist");
 dotenv.config({
   path: path.join(__dirname, ".env"),
   override: true
@@ -70,6 +72,11 @@ app.get("/", (req, res) => {
         settings: "/api/settings",
       },
     });
+  }
+
+  const frontendIndexPath = path.join(frontendDistPath, "index.html");
+  if (fs.existsSync(frontendIndexPath)) {
+    return res.sendFile(frontendIndexPath);
   }
 
   res.send(`
@@ -182,6 +189,16 @@ app.use("/api", (req, res) => {
     success: false,
     message: `API endpoint ${req.originalUrl} not found.`,
   });
+});
+
+// Serve the Vite build from the same Render web service as the API.
+app.use(express.static(frontendDistPath));
+app.get(/^(?!\/api(?:\/|$)).*/, (req, res, next) => {
+  const frontendIndexPath = path.join(frontendDistPath, "index.html");
+  if (fs.existsSync(frontendIndexPath)) {
+    return res.sendFile(frontendIndexPath);
+  }
+  return next();
 });
 
 // Global Error Handler
