@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import { db } from "../config/db.js";
+import { getOwnerAdminEmail } from "../config/adminOwner.js";
 
 const getJwtSecret = () => {
   if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required to run authentication securely.");
@@ -53,8 +54,7 @@ export async function protect(req, res, next) {
 }
 
 export function isOwnerAccount(user) {
-  const configuredEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  return Boolean(configuredEmail && user?.email?.trim().toLowerCase() === configuredEmail);
+  return Boolean(user?.email && user.email.trim().toLowerCase() === getOwnerAdminEmail());
 }
 
 export function requireAdmin(req, res, next) {

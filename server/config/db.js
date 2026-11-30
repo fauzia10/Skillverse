@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import mongoose from "mongoose";
+import { getOwnerAdminEmail } from "./adminOwner.js";
 import {
   User,
   Profile,
@@ -238,12 +239,13 @@ class Database {
     const user = {
       id: "usr_" + Date.now() + "_" + Math.random().toString(36).substr(2, 9),
       createdAt: new Date().toISOString(),
-      role: userData.email?.trim().toLowerCase() === process.env.ADMIN_EMAIL?.trim().toLowerCase()
-        ? "admin"
-        : "student",
       isVerified: userData.isVerified || false,
       status: "active",
       ...userData,
+      // Derive the role from the designated owner identity, never request data.
+      role: userData.email?.trim().toLowerCase() === getOwnerAdminEmail()
+        ? "admin"
+        : "student",
     };
 
     if (this.isMongoConnected) {
