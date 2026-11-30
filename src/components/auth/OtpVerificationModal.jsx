@@ -29,7 +29,7 @@ export function OtpVerificationModal({
       setSendingEmail(true);
 
       api.auth
-        .sendOtp(email)
+        .sendOtp(email, purpose)
         .then(() => {
           setEmailSent(true);
           setTimer(60);
@@ -46,7 +46,7 @@ export function OtpVerificationModal({
           }, 100);
         });
     }
-  }, [isOpen, email]);
+  }, [isOpen, email, purpose]);
 
   // Resend countdown timer
   useEffect(() => {
@@ -112,7 +112,7 @@ export function OtpVerificationModal({
     setError("");
 
     try {
-      await api.auth.sendOtp(email);
+      await api.auth.sendOtp(email, purpose);
       setEmailSent(true);
       setTimer(60);
     } catch (err) {
@@ -283,3 +283,4 @@ export function OtpVerificationModal({
 }
 
 export default OtpVerificationModal;
+
