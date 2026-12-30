@@ -13,12 +13,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const frontendDistPath = path.resolve(__dirname, "../dist");
 dotenv.config({
-  path: path.join(__dirname, ".env"),
-  override: true
+  path: path.join(__dirname, ".env.local"),
+  override: false,
 });
 dotenv.config({
-  path: path.join(__dirname, ".env.local"),
-  override: true,
+  path: path.join(__dirname, ".env"),
+  override: false,
 });
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   throw new Error("Set a private JWT_SECRET of at least 32 characters in server/.env before starting SkillVerse.");
@@ -211,18 +211,14 @@ app.use((err, req, res, next) => {
   });
 });
 
-if (!process.env.VERCEL) {
-  app.listen(PORT, "0.0.0.0", async () => {
-    await connectDB();
-    console.log(`\n======================================================`);
-    console.log(`🚀 SkillVerse Backend API is running on http://localhost:${PORT}`);
-    console.log(`📡 Healthcheck: http://localhost:${PORT}/api/health`);
-    console.log(`🗄️ Database: ${db.isMongoConnected ? "MongoDB Atlas (Connected)" : "Local Persistent JSON (server/data/skillverse_db.json)"}`);
-    console.log(`🔒 Authentication & CRUD Endpoints ready`);
-    console.log(`======================================================\n`);
-  });
-} else {
+app.listen(PORT, "0.0.0.0", async () => {
   await connectDB();
-}
+  console.log(`\n======================================================`);
+  console.log(`🚀 SkillVerse Backend API is running on http://localhost:${PORT}`);
+  console.log(`📡 Healthcheck: http://localhost:${PORT}/api/health`);
+  console.log(`🗄️ Database: ${db.isMongoConnected ? "MongoDB Atlas (Connected)" : "Local Persistent JSON (server/data/skillverse_db.json)"}`);
+  console.log(`🔒 Authentication & CRUD Endpoints ready`);
+  console.log(`======================================================\n`);
+});
 
 export default app;

@@ -139,8 +139,14 @@ function frontendOrigin(req) {
     }
     return url.origin;
   }
-  const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
-  const host = req.headers["x-forwarded-host"] || req.get("host");
+  const protoHeader = req.headers["x-forwarded-proto"];
+  const proto = (Array.isArray(protoHeader) ? protoHeader[0] : protoHeader || req.protocol || "http")
+    .split(",")[0]
+    .trim();
+  const hostHeader = req.headers["x-forwarded-host"];
+  const host = (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader || req.get("host") || "")
+    .split(",")[0]
+    .trim();
   return `${proto}://${host}`;
 }
 
