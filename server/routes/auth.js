@@ -139,8 +139,14 @@ function frontendOrigin(req) {
     }
     return url.origin;
   }
-  const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
-  const host = req.headers["x-forwarded-host"] || req.get("host");
+  const protoHeader = req.headers["x-forwarded-proto"];
+  const proto = (Array.isArray(protoHeader) ? protoHeader[0] : protoHeader || req.protocol || "http")
+    .split(",")[0]
+    .trim();
+  const hostHeader = req.headers["x-forwarded-host"];
+  const host = (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader || req.get("host") || "")
+    .split(",")[0]
+    .trim();
   return `${proto}://${host}`;
 }
 
@@ -189,7 +195,7 @@ function missingProviderPage(provider, req) {
 </style></head>
 <body><div class="card">
   <h1>${label} sign-in is not set up</h1>
-  <p>SkillVerse will not accept a typed ${label} username. Set <code>${idName}</code> and <code>${secretName}</code> in the server environment (or Render Environment for the deployed app), then restart or redeploy.</p>
+  <p>SkillVerse will not accept a typed ${label} username. Set <code>${idName}</code> and <code>${secretName}</code> in the server environment (for example, Vercel Environment Variables for the deployed app), then restart or redeploy.</p>
   <p>In the provider console, register this exact callback URL: <code>${escapeHtml(providerCallbackUrl(req, provider))}</code>.</p>
   <p><a href="/">Back to SkillVerse</a></p>
 </div></body></html>`;

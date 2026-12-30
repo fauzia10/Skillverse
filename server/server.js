@@ -13,12 +13,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const frontendDistPath = path.resolve(__dirname, "../dist");
 dotenv.config({
-  path: path.join(__dirname, ".env"),
-  override: true
+  path: path.join(__dirname, ".env.local"),
+  override: false,
 });
 dotenv.config({
-  path: path.join(__dirname, ".env.local"),
-  override: true,
+  path: path.join(__dirname, ".env"),
+  override: false,
 });
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   throw new Error("Set a private JWT_SECRET of at least 32 characters in server/.env before starting SkillVerse.");
