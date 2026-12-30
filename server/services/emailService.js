@@ -40,7 +40,9 @@ async function getTransporter() {
  * Send Professional Verification Code Email matching Image 2
  */
 export async function sendOtpEmail(recipientEmail, code) {
-  const fromAddress = process.env.EMAIL_FROM || (process.env.RESEND_API_KEY ? "onboarding@resend.dev" : process.env.EMAIL_USER);
+  const resendApiKey = (process.env.RESEND_API_KEY || "").trim();
+  const configuredFrom = (process.env.EMAIL_FROM || "").trim();
+  const fromAddress = configuredFrom || (resendApiKey ? "onboarding@resend.dev" : process.env.EMAIL_USER);
 
   const textBody = `Your verification code is: ${code}
 
@@ -60,18 +62,18 @@ If you did not request this, ignore this email.`;
         This code expires in 10 minutes.
       </p>
 
-      <p style="font-size: 13px; color: #9CA3AF; margin-top: 24px; border-top: 1px solid #E5E7EB; pt: 16px;">
+      <p style="font-size: 13px; color: #9CA3AF; margin-top: 24px; border-top: 1px solid #E5E7EB; padding-top: 16px;">
         If you did not request this, ignore this email.
       </p>
     </div>
   `;
 
   try {
-    if (process.env.RESEND_API_KEY) {
+    if (resendApiKey) {
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          Authorization: `Bearer ${resendApiKey}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -84,8 +86,21 @@ If you did not request this, ignore this email.`;
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) {
-        const error = new Error(`Resend rejected the request (HTTP ${response.status}).`);
-        error.publicMessage = "The email provider rejected this request. Check the Resend API key and sender address in Render.";
+        const errBody = await response.json().catch(() => ({}));
+        const providerDetail = errBody?.message || errBody?.name || "";
+        console.error(`Resend rejected email (HTTP ${response.status}):`, providerDetail);
+
+        const error = new Error(`Resend rejected the request (HTTP ${response.status}): ${providerDetail}`);
+        const lowerDetail = providerDetail.toLowerCase();
+        if (response.status === 401) {
+          error.publicMessage = "Resend rejected the API key (HTTP 401). Update RESEND_API_KEY in Render and redeploy.";
+        } else if (response.status === 403 && (lowerDetail.includes("only send testing emails") || lowerDetail.includes("verify a domain"))) {
+          error.publicMessage = "Resend is in testing mode (HTTP 403) and can only send to your own Resend account email until you verify a domain and set EMAIL_FROM in Render.";
+        } else if (response.status === 403 && lowerDetail.includes("domain is not verified")) {
+          error.publicMessage = "The EMAIL_FROM domain is not verified in Resend (HTTP 403). Verify the domain in Resend or use onboarding@resend.dev for testing.";
+        } else {
+          error.publicMessage = `The email provider rejected this request (HTTP ${response.status}). Check the Resend API key and sender address in Render.`;
+        }
         throw error;
       }
       return { success: true, message: `Verification code sent to ${recipientEmail}` };
