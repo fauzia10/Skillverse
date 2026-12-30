@@ -23,4 +23,13 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
-server/.env.local
+
+# Local environment variables
+.env
+.env.*
+server/.env
+server/.env.*
+
+# Keep safe environment templates
+!.env.example
+!server/.env.example
