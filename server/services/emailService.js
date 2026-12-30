@@ -12,9 +12,9 @@ async function getTransporter() {
   // Render Free blocks outbound SMTP (ports 25, 465, 587), which otherwise
   // leaves Nodemailer waiting until its socket timeout. Use an HTTPS mail API
   // such as Resend there instead.
-  if (process.env.RENDER === "true" && !process.env.RESEND_API_KEY) {
+  if (process.env.RENDER === "true" && !process.env.BREVO_API_KEY && !process.env.RESEND_API_KEY) {
     const error = new Error("Email codes cannot be sent from this Render service through Gmail SMTP.");
-    error.publicMessage = "This Render service cannot send email through Gmail SMTP. Add a Resend API key in Render, then try again.";
+    error.publicMessage = "This Render service cannot send email through Gmail SMTP. Add BREVO_API_KEY and EMAIL_FROM (or a Resend API key) in Render, then try again.";
     throw error;
   }
 
@@ -36,10 +36,23 @@ async function getTransporter() {
   throw new Error("Email delivery is not configured. Add valid email settings before requesting a verification code.");
 }
 
+function parseSender(rawFrom) {
+  const trimmed = (rawFrom || "").trim();
+  const match = trimmed.match(/^(.+?)\s*<([^>]+)>$/);
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^["']|["']$/g, "") || "SkillVerse",
+      email: match[2].trim(),
+    };
+  }
+  return { name: "SkillVerse", email: trimmed };
+}
+
 /**
  * Send Professional Verification Code Email matching Image 2
  */
 export async function sendOtpEmail(recipientEmail, code) {
+  const brevoApiKey = (process.env.BREVO_API_KEY || "").trim();
   const resendApiKey = (process.env.RESEND_API_KEY || "").trim();
   const configuredFrom = (process.env.EMAIL_FROM || "").trim();
   const fromAddress = configuredFrom || (resendApiKey ? "onboarding@resend.dev" : process.env.EMAIL_USER);
@@ -69,6 +82,50 @@ If you did not request this, ignore this email.`;
   `;
 
   try {
+    if (brevoApiKey) {
+      const sender = parseSender(configuredFrom || process.env.EMAIL_USER);
+      if (!sender.email) {
+        const error = new Error("EMAIL_FROM is required when using BREVO_API_KEY.");
+        error.publicMessage = "Set EMAIL_FROM in Render to your verified Brevo sender email, then try again.";
+        throw error;
+      }
+
+      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": brevoApiKey,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: recipientEmail }],
+          subject: "Your SkillVerse verification code",
+          textContent: textBody,
+          htmlContent: htmlBody,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => ({}));
+        const providerDetail = errBody?.message || errBody?.code || "";
+        console.error(`Brevo rejected email (HTTP ${response.status}):`, providerDetail);
+
+        const error = new Error(`Brevo rejected the request (HTTP ${response.status}): ${providerDetail}`);
+        if (response.status === 401) {
+          error.publicMessage = "Brevo rejected the API key (HTTP 401). Update BREVO_API_KEY in Render and redeploy.";
+        } else if (response.status === 400 || response.status === 403) {
+          error.publicMessage = "Brevo rejected the sender or request. Verify EMAIL_FROM under Senders in Brevo and try again.";
+        } else {
+          error.publicMessage = `The email provider rejected this request (HTTP ${response.status}). Check BREVO_API_KEY and EMAIL_FROM in Render.`;
+        }
+        throw error;
+      }
+
+      return { success: true, message: `Verification code sent to ${recipientEmail}` };
+    }
+
     if (resendApiKey) {
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
