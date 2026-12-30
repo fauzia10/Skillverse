@@ -211,18 +211,14 @@ app.use((err, req, res, next) => {
   });
 });
 
-if (!process.env.VERCEL) {
-  app.listen(PORT, "0.0.0.0", async () => {
-    await connectDB();
-    console.log(`\n======================================================`);
-    console.log(`🚀 SkillVerse Backend API is running on http://localhost:${PORT}`);
-    console.log(`📡 Healthcheck: http://localhost:${PORT}/api/health`);
-    console.log(`🗄️ Database: ${db.isMongoConnected ? "MongoDB Atlas (Connected)" : "Local Persistent JSON (server/data/skillverse_db.json)"}`);
-    console.log(`🔒 Authentication & CRUD Endpoints ready`);
-    console.log(`======================================================\n`);
-  });
-} else {
+app.listen(PORT, "0.0.0.0", async () => {
   await connectDB();
-}
+  console.log(`\n======================================================`);
+  console.log(`🚀 SkillVerse Backend API is running on http://localhost:${PORT}`);
+  console.log(`📡 Healthcheck: http://localhost:${PORT}/api/health`);
+  console.log(`🗄️ Database: ${db.isMongoConnected ? "MongoDB Atlas (Connected)" : "Local Persistent JSON (server/data/skillverse_db.json)"}`);
+  console.log(`🔒 Authentication & CRUD Endpoints ready`);
+  console.log(`======================================================\n`);
+});
 
 export default app;

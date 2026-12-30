@@ -7,9 +7,9 @@ A modern Campus Digital Identity and Career Readiness platform for college stude
 
 ## 🌐 Live Demo
 
-🔗 **Live Website:** [https://fauzia10.github.io/Skillverse/](https://fauzia10.github.io/Skillverse/)
+🔗 **Live Website:** [https://skillverse-87lt.onrender.com](https://skillverse-87lt.onrender.com)
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-SkillVerse-BA203B?style=for-the-badge&logo=githubpages&logoColor=white)](https://vercel.com/fauzia-s-projects/skillverse)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-SkillVerse-BA203B?style=for-the-badge&logo=render&logoColor=white)](https://skillverse-87lt.onrender.com)
 [![GitHub Repo](https://img.shields.io/badge/GitHub-fauzia10%2FSkillverse-101218?style=for-the-badge&logo=github&logoColor=white)](https://github.com/fauzia10/Skillverse)
 
 ---
